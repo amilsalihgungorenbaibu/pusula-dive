@@ -18,6 +18,8 @@ test("local Turkish fast-path intent router parses instant commands in <5ms", ()
   assert.deepEqual(parseLocalIntent("ilk sekmeye geç").args, { action: "activate", index: 1 });
   assert.deepEqual(parseLocalIntent("2. sekmeye geç").args, { action: "activate", index: 2 });
   assert.deepEqual(parseLocalIntent("hızlı aşağı in").args, { direction: "down", mode: "large", steps: 8 });
+  assert.deepEqual(parseLocalIntent("Aşağı doğru kaydır.").args, { direction: "down", mode: "large", steps: 4 });
+  assert.deepEqual(parseLocalIntent("Yukarı doğru kaydır.").args, { direction: "up", mode: "large", steps: 4 });
   assert.deepEqual(parseLocalIntent("masaüstünü listele").args, { action: "list", path: "Masaüstü" });
   assert.deepEqual(parseLocalIntent("İndirilenler'de rapor ara").args, { action: "search", path: "İndirilenler", query: "rapor" });
   assert.deepEqual(parseLocalIntent("YouTube aç").args, { url: "https://www.youtube.com" });
@@ -130,4 +132,27 @@ test("local-agent executes fast commands, respects approval gate, and routes fal
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("LLM fallback prompt includes active window context", async () => {
+  let capturedBody;
+  const result = await runLocalCommand("Bilinmeyen bir şey.", {
+    geminiApiKey: "test-key",
+    nativeBridge: {
+      isAvailable: () => true,
+      getActiveWindow: async () => ({ title: "WhatsApp" })
+    },
+    fetchImpl: async (url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: JSON.stringify({
+          intent: { kind: "datetime", args: {} },
+          reply: "Saat gösterildi."
+        }) } }] })
+      };
+    }
+  });
+  assert.ok(capturedBody.messages[0].content.includes("Aktif pencere: WhatsApp"), "system prompt should contain active window context");
+  assert.equal(result.ok, true);
 });

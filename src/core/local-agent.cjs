@@ -6,6 +6,25 @@ const { executeFileAction } = require("./file-tools.cjs");
 const { checkModePolicy } = require("./execution-guard.cjs");
 const { findAndAct } = require("./uia-find.cjs");
 
+async function collectLocalCommandContext(deps) {
+  const parts = [];
+  try {
+    if (deps?.nativeBridge?.getActiveWindow) {
+      const win = await deps.nativeBridge.getActiveWindow();
+      if (win?.title) parts.push(`Aktif pencere: ${win.title}`);
+    }
+  } catch {}
+  try {
+    if (deps?.contextMemory?.listFacts) {
+      const facts = await deps.contextMemory.listFacts();
+      for (const fact of facts.slice(-5)) {
+        parts.push(`${fact.key}: ${fact.value}`);
+      }
+    }
+  } catch {}
+  return parts.join(" · ");
+}
+
 function isReadOnlyIntent(intent) {
   if (!intent) return true;
   if (["datetime", "calculate", "list_windows"].includes(intent.kind)) return true;
@@ -237,7 +256,7 @@ async function executeParsedIntent(intent, deps) {
   }
 }
 
-async function runWithConfiguredLlm(text, { preferences, plannerApiKey, geminiApiKey, memoryContext = "", fetchImpl = fetch } = {}) {
+async function runWithConfiguredLlm(text, { preferences, plannerApiKey, geminiApiKey, memoryContext = "", contextSummary = "", fetchImpl = fetch } = {}) {
   let provider = preferences?.plannerProvider || "none";
   let apiKey = plannerApiKey || "";
   let model = preferences?.plannerModel;
@@ -274,7 +293,8 @@ async function runWithConfiguredLlm(text, { preferences, plannerApiKey, geminiAp
     "- uia_find_and_act: {\"query\":\"...\",\"action\":\"invoke|set_value|focus\",\"text\":\"...\"}",
     "- remember_context: {\"action\":\"save|list\",\"key\":\"...\",\"value\":\"...\"}",
     "Doğrudan yanıtlanabilecek bilgi/sohbet sorularında düz Türkçe metin dön.",
-    memoryContext
+    memoryContext,
+    contextSummary
   ].filter(Boolean).join("\n");
 
   return chatWithProvider(
@@ -318,6 +338,7 @@ async function runLocalCommand(text, deps = {}) {
         plannerApiKey: deps.plannerApiKey,
         geminiApiKey: deps.geminiApiKey,
         memoryContext: deps.memoryContext || "",
+        contextSummary: await collectLocalCommandContext(deps),
         fetchImpl: deps.fetchImpl
       });
       if (llm) {

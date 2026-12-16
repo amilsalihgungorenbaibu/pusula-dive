@@ -321,6 +321,18 @@ function parseLocalIntent(input) {
     const fast = /^hizli/.test(f);
     return { kind: "scroll_window", confidence: 0.96, args: { direction: "up", mode: "large", steps: fast ? 8 : 4 }, label: "Yukarı kaydır" };
   }
+  if (/^(?:hizli\s+)?asagi(?:\s+dogru)?\s*kaydir$/.test(f)) {
+    return { kind: "scroll_window", confidence: 0.96, args: { direction: "down", mode: "large", steps: 4 }, label: "Aşağı kaydır" };
+  }
+  if (/^(?:hizli\s+)?yukari(?:\s+dogru)?\s*kaydir$/.test(f)) {
+    return { kind: "scroll_window", confidence: 0.96, args: { direction: "up", mode: "large", steps: 4 }, label: "Yukarı kaydır" };
+  }
+  if (/^(?:hizli\s+)?asagi(?:\s+dogru)?\s+in$/.test(f)) {
+    return { kind: "scroll_window", confidence: 0.96, args: { direction: "down", mode: "large", steps: 4 }, label: "Aşağı kaydır" };
+  }
+  if (/^(?:hizli\s+)?yukari(?:\s+dogru)?\s+in$/.test(f)) {
+    return { kind: "scroll_window", confidence: 0.96, args: { direction: "up", mode: "large", steps: 4 }, label: "Yukarı kaydır" };
+  }
 
   // 10. Clipboard
   if (/^(panoyu oku|panoda ne var|kopyalanan ne)\??$/.test(f)) {
@@ -421,7 +433,7 @@ function parseLocalIntent(input) {
   }
 
   // 16. Cursor-free UIA click
-  const clickMatch = raw.match(/^["“']?(.+?)["”']?\s+(?:d[üu]ğmesine|dugmesine|butonuna|ba[ğg]lant[ıi]s[ıi]na|linkine|se[çc]ene[ğg]ine)?\s*t[ıi]kla$/iu);
+  const clickMatch = raw.match(/^["“']?(.+?)[“”']?\s+(?:d[üu]ğmesine|dugmesine|butonuna|ba[ğg]lant[ıi]s[ıi]na|linkine|se[çc]ene[ğg]ine|bas|seç|dokun|vur)?\s*(?:t[ıi]kla|bas|seç|dokun|vur)$/iu);
   if (clickMatch && clickMatch[1].trim().length >= 2) {
     const query = stripTurkishObjectSuffix(clickMatch[1]);
     return { kind: "uia_find_and_act", confidence: 0.91, args: { query, action: "invoke" }, label: `Tıkla (imleçsiz): ${query}` };
