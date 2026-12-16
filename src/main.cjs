@@ -15,11 +15,11 @@ const { PROVIDER_PRESETS, askPlanner, discoverLocalLlms } = require("./core/plan
 const { runLocalCommand } = require("./core/local-agent.cjs");
 const { findAndAct } = require("./core/uia-find.cjs");
 const {
-  actionSignature,
   checkModePolicy,
   createApprovalGate,
   createRepeatGuard,
   normalizeExecutionMode,
+  semanticActionKey,
   summarizeAction
 } = require("./core/execution-guard.cjs");
 const { createChoiceGate, matchApproval, matchChoice } = require("./core/voice-intent.cjs");
@@ -287,6 +287,9 @@ function setExecutionMode(mode, { persist = true } = {}) {
 }
 
 async function requestActionApproval({ sessionId, call, action, reason }) {
+  const previous = recentApprovalOutcome(action);
+  if (previous?.approved === false) return false;
+  if (previous?.approved) return true;
   if (typeof actionApprovalHandler === "function") {
     return actionApprovalHandler({ sessionId, call, action, reason });
   }
@@ -303,7 +306,7 @@ function requiresLocalApproval(action) {
 }
 
 function rememberApprovalOutcome(action, outcome) {
-  const key = actionSignature(action);
+  const key = semanticActionKey(action);
   recentApprovalOutcomes.set(key, { ...outcome, at: Date.now() });
   if (recentApprovalOutcomes.size > 32) {
     const oldest = recentApprovalOutcomes.keys().next().value;
@@ -312,7 +315,7 @@ function rememberApprovalOutcome(action, outcome) {
 }
 
 function recentApprovalOutcome(action) {
-  const key = actionSignature(action);
+  const key = semanticActionKey(action);
   const entry = recentApprovalOutcomes.get(key);
   if (!entry) return undefined;
   if (Date.now() - entry.at > APPROVAL_REPLAY_WINDOW_MS) {
@@ -2125,7 +2128,14 @@ function registerIpcHandlers() {
         plannerApiKey,
         geminiApiKey,
         memoryContext,
-        requestApproval: ({ action, reason }) => approvalGate.request({ action, reason }),
+        requestApproval: async ({ action, reason }) => {
+          const previous = recentApprovalOutcome(action);
+          if (previous?.approved === false) return false;
+          if (previous?.approved) return true;
+          const approved = await approvalGate.request({ action, reason });
+          rememberApprovalOutcome(action, { approved: Boolean(approved) });
+          return approved;
+        },
         logActivity
       });
     } catch (error) {

@@ -22,6 +22,9 @@ test("local Turkish fast-path intent router parses instant commands in <5ms", ()
   assert.deepEqual(parseLocalIntent("İndirilenler'de rapor ara").args, { action: "search", path: "İndirilenler", query: "rapor" });
   assert.deepEqual(parseLocalIntent("YouTube aç").args, { url: "https://www.youtube.com" });
   assert.equal(parseLocalIntent("bilgisayarı kapat"), null);
+  assert.equal(parseLocalIntent("bir şey kapat"), null);
+  assert.equal(parseLocalIntent("şu pencereyi kapat"), null);
+  assert.equal(parseLocalIntent("hangi pencere kapat"), null);
   assert.deepEqual(parseLocalIntent("Bluetooth ayarlarını aç").args, { name: "Bluetooth Ayarları" });
   assert.deepEqual(parseLocalIntent("Google'da Mürşid ara").args, { url: "https://www.google.com/search?q=M%C3%BCr%C5%9Fid" });
   assert.deepEqual(parseLocalIntent("hesapla 125 * 8").value, 1000);

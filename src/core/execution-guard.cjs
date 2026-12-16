@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { foldTr } = require("./local-intent.cjs");
 
 const EXECUTION_MODES = Object.freeze(["auto", "background", "drive", "guide"]);
 
@@ -71,6 +72,47 @@ function actionSignature(action) {
     case "run_command": return `cmd:${action.shell}:${action.command}`;
     case "manage_window": return `win:${action.action}:${action.hwnd || action.target}`;
     default: return `${action.type}:${action.target || ""}`;
+  }
+}
+
+function normalizeActionTarget(raw) {
+  if (raw === null || raw === undefined) return "";
+  return foldTr(String(raw))
+    .replace(/[—–]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeFilePath(raw) {
+  if (raw === null || raw === undefined) return "";
+  let p = String(raw).replace(/\\/g, "/");
+  if (/^[a-zA-Z]:/.test(p)) p = p[0].toLowerCase() + p.slice(1);
+  return normalizeActionTarget(p);
+}
+
+// semanticActionKey: eylemin anlam bazlı anahtarı (tekrar/onay dediğinde kullanılır).
+// Aynı eylem farklı hedef metniyle (case, ayırıcı, ek kelime) geliyorsa aynı anahtarı üretir.
+function semanticActionKey(action) {
+  if (!action || typeof action !== "object") return "";
+  switch (action.type) {
+    case "manage_window": {
+      const target = action.hwnd ? `hwnd:${action.hwnd}` : normalizeActionTarget(action.target);
+      return `win:${action.action || ""}:${target}`;
+    }
+    case "file_action": {
+      return `file:${action.action || ""}:${normalizeFilePath(action.path)}`;
+    }
+    case "uia_find_and_act": {
+      return `uia_find:${normalizeActionTarget(action.query)}:${action.action || ""}:${normalizeActionTarget(action.text || action.direction || "")}`;
+    }
+    case "uia_action": {
+      return `uia:${normalizeActionTarget(action.target || action.text || action.direction || "")}:${action.action || ""}`;
+    }
+    case "run_command": {
+      return `cmd:${action.shell || ""}:${normalizeActionTarget(action.command)}`;
+    }
+    default:
+      return actionSignature(action);
   }
 }
 
@@ -169,8 +211,8 @@ function createApprovalGate({ onRequest = () => {}, onClear = () => {}, timeoutM
 
   return Object.freeze({
     request({ action, reason }) {
-      const signature = actionSignature(action);
-      if (pending && pending.signature === signature) {
+      const semanticKey = semanticActionKey(action);
+      if (pending && pending.semanticKey === semanticKey) {
         return pending.promise;
       }
       if (pending) {
@@ -187,7 +229,7 @@ function createApprovalGate({ onRequest = () => {}, onClear = () => {}, timeoutM
           clearPending(false, "Onay süresi doldu.");
         }
       }, timeoutMs);
-      pending = { requestId, resolve: resolvePending, timer, action, reason, signature, promise };
+      pending = { requestId, resolve: resolvePending, timer, action, reason, semanticKey, promise };
       onRequest({
         requestId,
         actionType: action.type,
@@ -217,6 +259,9 @@ module.exports = {
   checkModePolicy,
   createApprovalGate,
   createRepeatGuard,
+  normalizeActionTarget,
+  normalizeFilePath,
   normalizeExecutionMode,
+  semanticActionKey,
   summarizeAction
 };

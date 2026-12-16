@@ -71,8 +71,10 @@ async function executeParsedIntent(intent, deps) {
     (intent.kind === "file_action" && intent.args?.action === "trash")
   );
   if (needsApproval && typeof requestApproval === "function") {
+    const action = { type: intent.kind, ...(intent.args || {}) };
+    if (action.target === undefined && intent.label) action.target = intent.label;
     const approved = await requestApproval({
-      action: { type: intent.kind, target: intent.label, ...(intent.args || {}) },
+      action,
       reason: `Güvenlik onayı: ${intent.label}`
     });
     if (!approved) {
@@ -252,8 +254,11 @@ async function runWithConfiguredLlm(text, { preferences, plannerApiKey, geminiAp
   }
 
   const systemPrompt = [
-    "Sen Mürşid adlı Windows masaüstü yardımcısısın.",
+    "Sen Mürşid adlı Windows masaüstü yardımcısın.",
     "Doğal, net ve kısa Türkçe yanıt ver.",
+    "Kullanıcının cümlesindeki bağlamı (aktif pencere, son eylemler, hafıza) dikkate al; hedefi doğru seç.",
+    "Belirsiz istekte ikinci en güvenilir yolu seç; yanlış eylem yerine iptal et ve sor.",
+    "Aynı eylem tekrar geldiyse ilk kararı uygula; yeni onay isteme.",
     "Kullanıcı bir Windows işlemi istiyorsa yalnızca geçerli tek bir JSON nesnesi döndür (ek metin yazma):",
     "{\"intent\":{\"kind\":\"...\",\"args\":{...}},\"reply\":\"Kısa açıklama\"}",
     "Desteklenen kind ve args biçimleri:",
@@ -282,7 +287,7 @@ async function runWithConfiguredLlm(text, { preferences, plannerApiKey, geminiAp
       userPrompt: text,
       temperature: 0.15,
       maxTokens: 600,
-      timeoutMs: 25_000
+      timeoutMs: 15_000
     },
     { fetchImpl }
   );

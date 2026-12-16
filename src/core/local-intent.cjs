@@ -331,6 +331,9 @@ function parseLocalIntent(input) {
   }
   const winAct = f.match(/^(.+?)\s+(?:penceresini\s+)?(odakla|one getir|kucult|simge durumuna|buyut|tam ekran yap|kapat)$/);
   if (winAct && !/sekme/.test(winAct[1]) && !/^(bilgisayari|sistemi|muzigi|videoyu|gorusmeyi|oturumu|canli gorusmeyi)$/.test(winAct[1].trim())) {
+    const winActTargetRaw = stripTurkishObjectSuffix(winAct[1].trim());
+    const winActFirstWord = winActTargetRaw.split(/\s+/)[0] || "";
+    if (!winActTargetRaw || ["bir", "su", "o", "bu", "hangi", "ne", "neden"].includes(winActFirstWord)) return null;
     const target = resolveAppTarget(winAct[1]);
     const verb = winAct[2];
     const action = verb.startsWith("kucult") || verb.startsWith("simge") ? "minimize"

@@ -580,3 +580,83 @@ test("fake Live connection runs audio, tool call, metrics, and reconnect end to 
   assert.equal(connectCount, 2);
   assert.equal(vm.runInContext("connectionState", context), "connected");
 });
+
+const { semanticActionKey, createApprovalGate } = require("../src/core/execution-guard.cjs");
+
+test("semantic action keys treat equivalent target and path wording as the same action", () => {
+  const a = { type: "manage_window", action: "close", target: "Belge.txt — Not Defteri" };
+  const b = { type: "manage_window", action: "close", target: "Belge.txt - Not Defteri" };
+  assert.equal(semanticActionKey(a), semanticActionKey(b));
+  const c = { type: "file_action", action: "trash", path: "C:\\Users\\salih\\a.txt" };
+  const d = { type: "file_action", action: "trash", path: "c:/Users/salih/a.txt" };
+  assert.equal(semanticActionKey(c), semanticActionKey(d));
+  const e = { type: "uia_find_and_act", query: "Örnek", action: "invoke" };
+  const f = { type: "uia_find_and_act", query: "ornek", action: "invoke" };
+  assert.equal(semanticActionKey(e), semanticActionKey(f));
+  assert.notEqual(semanticActionKey(a), semanticActionKey({ type: "manage_window", action: "close", target: "Notepad" }));
+  assert.notEqual(semanticActionKey(c), semanticActionKey({ type: "file_action", action: "trash", path: "C:\\Users\\salih\\b.txt" }));
+});
+
+test("approval gate joins pending for semantically equal actions", async () => {
+  const requests = [];
+  const gate = createApprovalGate({ onRequest: (payload) => requests.push(payload) });
+  const actionA = { type: "manage_window", action: "close", target: "Belge.txt — Not Defteri" };
+  const actionB = { type: "manage_window", action: "close", target: "Belge.txt - Not Defteri" };
+  const p1 = gate.request({ action: actionA });
+  const p2 = gate.request({ action: actionB });
+  assert.equal(p1, p2);
+  assert.equal(requests.length, 1);
+  gate.respond(requests[0].requestId, true);
+  assert.equal(await p1, true);
+  assert.equal(await p2, true);
+});
+
+test("a denied approval is not re-prompted when the model replays the same action with different wording", async () => {
+  const { context, responses, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+  const callExpr = (id, target) => `handleLiveToolCall(1, { functionCalls: [{
+    id: "${id}", name: "manage_window", args: { action: "close", target: ${JSON.stringify(target)}, purpose: "belgeyi kapat" }
+  }] })`;
+  const first = vm.runInContext(callExpr("close-1", "Belge.txt — Not Defteri"), context);
+  await new Promise(setImmediate);
+  const requests = messages.filter(({ channel }) => channel === "approval:request");
+  assert.equal(requests.length, 1);
+  assert.equal(vm.runInContext(`approvalGate.respond(${JSON.stringify(requests[0].payload.requestId)}, false)`, context), true);
+  await first;
+  assert.match(responses[0].functionResponses[0].response.error.message, /onaylamadı.*iptal etti/i);
+  await vm.runInContext(callExpr("close-2", "Belge.txt - Not Defteri"), context);
+  await new Promise(setImmediate);
+  assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, 1);
+  assert.equal(responses.length, 2);
+  assert.match(responses[1].functionResponses[0].response.error.message, /az önce reddetti/);
+});
+
+test("an approved action replays without another approval prompt even with different wording", async () => {
+  const { context, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+  let closes = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => [
+      { hwnd: 55, pid: 12, processName: "notepad", title: "Belge.txt — Not Defteri", isForeground: true },
+      { hwnd: 56, pid: 13, processName: "notepad", title: "Belge.txt - Not Defteri", isForeground: true }
+    ],
+    manageWindow: async () => { closes++; return { ok: true }; },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge", context);
+  const callExpr = (id, target) => `handleLiveToolCall(1, { functionCalls: [{
+    id: "${id}", name: "manage_window", args: { action: "close", target: ${JSON.stringify(target)}, purpose: "belgeyi kapat" }
+  }] })`;
+  const first = vm.runInContext(callExpr("close-1", "Belge.txt — Not Defteri"), context);
+  await new Promise(setImmediate);
+  const requests = messages.filter(({ channel }) => channel === "approval:request");
+  assert.equal(requests.length, 1);
+  assert.equal(vm.runInContext(`approvalGate.respond(${JSON.stringify(requests[0].payload.requestId)}, true)`, context), true);
+  await first;
+  assert.equal(closes, 1);
+  await vm.runInContext(callExpr("close-2", "Belge.txt - Not Defteri"), context);
+  await new Promise(setImmediate);
+  assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, 1);
+  assert.equal(closes, 2);
+});
