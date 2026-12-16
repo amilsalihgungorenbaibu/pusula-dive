@@ -384,3 +384,149 @@ test("atomic batch validation rejects malformed batch before executing earlier c
   assert.ok(responses[0].functionResponses[0].response.error.message);
   assert.ok(responses[0].functionResponses[1].response.error.message);
 });
+
+test("multi-monitor sources and captures use native monitor bounds", async () => {
+  const { context } = createHarness();
+  const captureOpts = [];
+  context.fakeBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({
+      virtual: { x: 0, y: 0, width: 3200, height: 1080 },
+      monitors: [
+        { index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 },
+        { index: 1, primary: false, x: 1920, y: 0, width: 1280, height: 1024 }
+      ]
+    }),
+    capture: async (opts) => {
+      captureOpts.push(opts);
+      const region = opts.mode === "region";
+      return {
+        jpegBase64: "AAAA",
+        captureMs: 4,
+        srcWidth: region ? 1280 : 1920,
+        srcHeight: region ? 1024 : 1080,
+        srcX: region ? 1920 : 0,
+        srcY: 0,
+        pixelHash: "ph",
+        fingerprint: "fp"
+      };
+    }
+  };
+  vm.runInContext("nativeBridge = fakeBridge; desktopRobot = undefined; selectedMonitorId = 'monitor:1';", context);
+  const sources = await vm.runInContext("listScreenSources()", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(sources.map((source) => source.id))), ["monitor:0", "monitor:1"]);
+  assert.match(sources[1].name, /Ekran 2/);
+  const frame = await vm.runInContext("capturePrimaryScreen({ skipHash: 'previous' })", context);
+  assert.equal(captureOpts[0].mode, "region");
+  assert.equal(captureOpts[0].x, 1920);
+  assert.equal(captureOpts[0].w, 1280);
+  assert.equal(frame.originX, 1920);
+  const size = await vm.runInContext("getTargetScreenSize()", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(size)), { width: 1280, height: 1024, x: 1920, y: 0 });
+});
+
+test("focus ring overlay receives DIP-adjusted click and UIA target highlights", () => {
+  const { context } = createHarness();
+  const overlayMessages = [];
+  vm.runInContext(`
+    screen.getAllDisplays = () => [{ bounds: { x: 0, y: 0, width: 3000, height: 2000 } }];
+    screen.screenToDipPoint = (point) => point;
+    overlayWindow = {
+      isDestroyed: () => false,
+      webContents: { send: (channel, payload) => globalThis.__overlayMessages.push({ channel, payload }) }
+    };
+  `, context);
+  context.__overlayMessages = overlayMessages;
+  vm.runInContext("showFocusRing({ x: 200, y: 100, width: 80, height: 60, label: 'Tıklama', durationMs: 500 })", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(overlayMessages[0])), {
+    channel: "overlay:focus",
+    payload: { x: 200, y: 100, width: 80, height: 60, label: "Tıklama", durationMs: 500 }
+  });
+  vm.runInContext("lastComputerFrame = { originX: 100, originY: 20 }; showActionFocus({ type: 'uia_find_and_act' }, null, { cx: 500, cy: 500 }, { width: 1920, height: 1080 })", context);
+  const uiaPayload = overlayMessages[1].payload;
+  assert.equal(uiaPayload.label, "UIA hedefi");
+  assert.equal(uiaPayload.x, 100 + Math.round(0.5 * 1919) - 34);
+  assert.equal(uiaPayload.y, 20 + Math.round(0.5 * 1079) - 34);
+});
+
+test("fake Live connection runs audio, tool call, metrics, and reconnect end to end", async () => {
+  const timers = [];
+  const { context, responses, messages } = createHarness({
+    setTimer: (fn, delay) => {
+      timers.push({ fn, delay });
+      return timers.length;
+    }
+  });
+  const sent = [];
+  const configs = [];
+  let callbacks;
+  let connectCount = 0;
+  const connection = {
+    sendRealtimeInput: async (payload) => { sent.push(payload); },
+    sendToolResponse: (response) => { responses.push(response); },
+    sendContextUpdate: () => {},
+    close: async () => {}
+  };
+  context.fakeLive = {
+    live: {
+      connect: async (options) => {
+        connectCount++;
+        configs.push(options.config);
+        callbacks = options.callbacks;
+        return connection;
+      }
+    }
+  };
+  context.fakeBridge = {
+    isAvailable: () => true,
+    systemControl: async () => ({ volume: 40, muted: false }),
+    getActiveWindow: async () => null
+  };
+  vm.runInContext(`
+    liveClient = fakeLive;
+    nativeBridge = fakeBridge;
+    desktopRobot = undefined;
+    shouldReconnect = true;
+    sessionHasConnected = false;
+    computerControlManuallyDisabled = true;
+    connectionState = 'idle';
+    sessionStateMachine.reset();
+  `, context);
+  await vm.runInContext("openLiveConnection()", context);
+  assert.equal(connectCount, 1);
+  assert.equal(vm.runInContext("connectionState", context), "connected");
+  assert.equal(configs[0].tools[0].functionDeclarations.every((item) => item.behavior === "NON_BLOCKING"), true);
+
+  callbacks.onmessage({ serverContent: { inputTranscription: { text: "ses seviyesi kaç" } } });
+  callbacks.onmessage({ data: "AAAA" });
+  assert.ok(messages.some(({ channel }) => channel === "audio:output"));
+  assert.ok(messages.some(({ channel, payload }) => channel === "metrics:update" && payload.ttfaMs >= 0 && payload.audioOutputChunks === 1));
+
+  callbacks.onmessage({
+    toolCall: {
+      functionCalls: [{
+        id: "smoke-tool",
+        name: "system_control",
+        args: { action: "volume_get", purpose: "ses seviyesini öğren" }
+      }]
+    }
+  });
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  const toolResponse = responses.find((item) => item.functionResponses?.some((entry) => entry.id === "smoke-tool"));
+  assert.ok(toolResponse);
+  const entry = toolResponse.functionResponses[0];
+  assert.equal(entry.scheduling, "WHEN_IDLE");
+  assert.equal(entry.response.output.executed, true);
+  assert.equal(entry.response.output.result.volume, 40);
+
+  callbacks.onerror({ message: "ağ koptu" });
+  assert.equal(vm.runInContext("connectionState", context), "reconnecting");
+  const reconnectTimer = timers.find((timer) => timer.delay === 1000);
+  assert.ok(reconnectTimer);
+  reconnectTimer.fn();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(connectCount, 2);
+  assert.equal(vm.runInContext("connectionState", context), "connected");
+});

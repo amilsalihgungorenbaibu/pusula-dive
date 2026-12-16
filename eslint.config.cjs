@@ -13,7 +13,7 @@ module.exports = [
     }
   },
   {
-    files: ["src/renderer.cjs", "src/preload.cjs"],
+    files: ["src/renderer.cjs", "src/preload.cjs", "src/overlay-preload.cjs", "src/overlay.js"],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser }
     }

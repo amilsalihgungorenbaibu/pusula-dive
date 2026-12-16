@@ -13,6 +13,7 @@ const api = Object.freeze({
   runLocalCommand: (text) => ipcRenderer.invoke("command:run-local", text),
   sendAudio: (bytes) => ipcRenderer.send("session:audio", bytes),
   listScreens: () => ipcRenderer.invoke("screen:list"),
+  selectScreen: (sourceId) => ipcRenderer.invoke("screen:select", sourceId),
   lookAtScreen: (sourceId) => ipcRenderer.invoke("screen:look", sourceId),
   setComputerControl: (enabled) => ipcRenderer.invoke("computer:set-enabled", enabled),
   setExecutionMode: (mode) => ipcRenderer.invoke("execution:set-mode", mode),

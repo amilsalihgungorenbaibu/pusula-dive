@@ -62,6 +62,8 @@ const APP_ICON_PATH = path.join(__dirname, "assets", process.platform === "win32
 const TRAY_ICON_PATH = path.join(__dirname, "assets", process.platform === "win32" ? "mursid-icon.ico" : "mursid-tray.png");
 
 let mainWindow;
+let overlayWindow;
+let selectedMonitorId = "";
 let tray;
 let liveSession;
 let genAiModulePromise;
@@ -294,6 +296,116 @@ function broadcast(channel, payload) {
   }
 }
 
+function overlayBoundsFromDisplays() {
+  const displays = typeof screen.getAllDisplays === "function" ? screen.getAllDisplays() : [];
+  if (!displays.length) return null;
+  const left = Math.min(...displays.map((display) => display.bounds.x));
+  const top = Math.min(...displays.map((display) => display.bounds.y));
+  const right = Math.max(...displays.map((display) => display.bounds.x + display.bounds.width));
+  const bottom = Math.max(...displays.map((display) => display.bounds.y + display.bounds.height));
+  return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+}
+
+function createOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) return overlayWindow;
+  const bounds = overlayBoundsFromDisplays();
+  if (!bounds || typeof BrowserWindow !== "function") return undefined;
+  try {
+    overlayWindow = new BrowserWindow({
+      ...bounds,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: "#00000000",
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      enableLargerThanScreen: true,
+      fullscreenable: false,
+      acceptFirstMouse: false,
+      webPreferences: {
+        preload: path.join(__dirname, "overlay-preload.cjs"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    });
+    overlayWindow.setIgnoreMouseEvents?.(true);
+    overlayWindow.setAlwaysOnTop?.(true, "screen-saver");
+    overlayWindow.setContentProtection?.(true);
+    overlayWindow.loadFile(path.join(__dirname, "overlay.html"));
+    overlayWindow.once("ready-to-show", () => { overlayWindow?.showInactive?.(); });
+    overlayWindow.on("closed", () => { overlayWindow = undefined; });
+  } catch {
+    overlayWindow = undefined;
+  }
+  return overlayWindow;
+}
+
+function syncOverlayBounds() {
+  if (!overlayWindow || overlayWindow.isDestroyed?.()) return;
+  const bounds = overlayBoundsFromDisplays();
+  if (!bounds) return;
+  try { overlayWindow.setBounds(bounds); } catch {}
+}
+
+function showFocusRing({ x, y, width = 72, height = 72, label = "", durationMs = 950 } = {}) {
+  if (!overlayWindow || overlayWindow.isDestroyed?.()) return;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  try {
+    const bounds = overlayBoundsFromDisplays();
+    if (!bounds) return;
+    const toDip = (px, py) => {
+      if (typeof screen.screenToDipPoint === "function") {
+        try { return screen.screenToDipPoint({ x: px, y: py }); } catch {}
+      }
+      return { x: px, y: py };
+    };
+    const p1 = toDip(Math.round(x), Math.round(y));
+    const p2 = toDip(Math.round(x + width), Math.round(y + height));
+    overlayWindow.webContents.send("overlay:focus", {
+      x: p1.x - bounds.x,
+      y: p1.y - bounds.y,
+      width: Math.max(12, p2.x - p1.x),
+      height: Math.max(12, p2.y - p1.y),
+      label,
+      durationMs
+    });
+  } catch {}
+}
+
+function showActionFocus(action, execution, result, screenSize) {
+  try {
+    if (action?.type === "click" && execution && Number.isFinite(execution.x)) {
+      showFocusRing({ x: execution.x - 38, y: execution.y - 38, label: "Tıklama" });
+      return;
+    }
+    if (action?.type === "drag" && execution?.from && execution?.to) {
+      const x = Math.min(execution.from.x, execution.to.x);
+      const y = Math.min(execution.from.y, execution.to.y);
+      showFocusRing({
+        x,
+        y,
+        width: Math.abs(execution.to.x - execution.from.x),
+        height: Math.abs(execution.to.y - execution.from.y),
+        label: "Sürükleme"
+      });
+      return;
+    }
+    if (result && Number.isFinite(result.cx) && Number.isFinite(result.cy) && screenSize) {
+      const originX = Number.isFinite(lastComputerFrame?.originX) ? lastComputerFrame.originX : 0;
+      const originY = Number.isFinite(lastComputerFrame?.originY) ? lastComputerFrame.originY : 0;
+      const px = originX + Math.round((result.cx / 1000) * (screenSize.width - 1));
+      const py = originY + Math.round((result.cy / 1000) * (screenSize.height - 1));
+      showFocusRing({ x: px - 34, y: py - 34, width: 68, height: 68, label: "UIA hedefi" });
+    }
+  } catch {}
+}
+
 function isTrustedPageUrl(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl) return false;
   try {
@@ -371,24 +483,60 @@ async function getPrimaryScreenSize() {
   return getDesktopRobot().getScreenSize();
 }
 
+async function getTargetScreenSize() {
+  if (desktopRobot) return desktopRobot.getScreenSize();
+  const monitor = await getSelectedMonitor();
+  if (monitor && !monitor.primary) {
+    return { width: monitor.width, height: monitor.height, x: monitor.x, y: monitor.y };
+  }
+  return getPrimaryScreenSize();
+}
+
+async function getMonitorBySourceId(sourceId) {
+  if (typeof sourceId !== "string" || !sourceId.startsWith("monitor:")) return null;
+  const bridge = getNativeBridge();
+  if (!bridge) return null;
+  const index = Number(sourceId.slice("monitor:".length));
+  if (!Number.isInteger(index)) return null;
+  try {
+    const info = await bridge.getMonitors();
+    return Array.isArray(info?.monitors) ? info.monitors.find((monitor) => monitor.index === index) || null : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getSelectedMonitor() {
+  if (!selectedMonitorId) return null;
+  return getMonitorBySourceId(selectedMonitorId);
+}
+
 async function capturePrimaryScreen({ skipHash, maxWidth = SCREEN_CAPTURE_MAX_WIDTH, quality = 55 } = {}) {
   if (!desktopRobot) {
     const bridge = getNativeBridge();
     if (bridge) {
+      const monitor = await getSelectedMonitor();
+      const targetMonitor = monitor && !monitor.primary ? monitor : null;
       const shot = await bridge.capture({
-        mode: "screen",
+        ...(targetMonitor
+          ? { mode: "region", x: targetMonitor.x, y: targetMonitor.y, w: targetMonitor.width, h: targetMonitor.height }
+          : { mode: "screen" }),
         maxWidth,
         quality,
         ...(skipHash ? { skipHash } : {})
       });
       runtimeMetrics.recordCapture(shot.captureMs);
+      const originX = Number.isFinite(shot.srcX) ? shot.srcX : 0;
+      const originY = Number.isFinite(shot.srcY) ? shot.srcY : 0;
       if (shot.unchanged === true) {
         return {
           unchanged: true,
           screenSize: { width: shot.srcWidth, height: shot.srcHeight },
           pixelHash: shot.pixelHash,
           fingerprint: shot.fingerprint || shot.pixelHash,
-          activeWindow: shot.activeWindow
+          activeWindow: shot.activeWindow,
+          originX,
+          originY
         };
       }
       const b64 = shot.jpegBase64 || "";
@@ -402,7 +550,9 @@ async function capturePrimaryScreen({ skipHash, maxWidth = SCREEN_CAPTURE_MAX_WI
         screenSize: { width: shot.srcWidth, height: shot.srcHeight },
         pixelHash: shot.pixelHash,
         fingerprint: shot.fingerprint || shot.pixelHash,
-        activeWindow: shot.activeWindow
+        activeWindow: shot.activeWindow,
+        originX,
+        originY
       };
     }
   }
@@ -761,7 +911,7 @@ async function processSingleToolCall(sessionId, call, { isLastInBatch = true, pr
 
   let screenSize;
   try {
-    screenSize = desktopRobot ? desktopRobot.getScreenSize() : await getPrimaryScreenSize();
+    screenSize = desktopRobot ? desktopRobot.getScreenSize() : await getTargetScreenSize();
   } catch (error) {
     rejectLiveToolCall(sessionId, call, publicError(error));
     return false;
@@ -1015,6 +1165,8 @@ async function executeCursorFreeAction(sessionId, call, action, { isLastInBatch 
       return { executed: true, message: "Eylem tamamlandı ancak oturum kapandı." };
     }
 
+    showActionFocus(action, null, result, lastComputerFrame?.screenSize);
+
     let screenChanged;
     let verificationNote;
     let activeWindow;
@@ -1102,6 +1254,8 @@ async function executeComputerAction(sessionId, call, action, screenSize, { isLa
   }
 
   const bridge = !desktopRobot ? getNativeBridge() : undefined;
+  const originX = Number.isFinite(lastComputerFrame?.originX) ? lastComputerFrame.originX : 0;
+  const originY = Number.isFinite(lastComputerFrame?.originY) ? lastComputerFrame.originY : 0;
   let robot;
   try {
     if (!bridge) robot = getDesktopRobot();
@@ -1113,7 +1267,7 @@ async function executeComputerAction(sessionId, call, action, screenSize, { isLa
   }
   try {
     if (!["open_url", "open_application"].includes(action.type)) {
-      const currentSize = bridge ? await getPrimaryScreenSize() : robot.getScreenSize();
+      const currentSize = bridge ? await getTargetScreenSize() : robot.getScreenSize();
       if (currentSize.width !== screenSize.width || currentSize.height !== screenSize.height) {
         const message = "Ekran çözünürlüğü değişti; eylem yapılmadı.";
         rejectLiveToolCall(sessionId, call, message);
@@ -1141,16 +1295,16 @@ async function executeComputerAction(sessionId, call, action, screenSize, { isLa
         // The native engine arms its takeover guard inside the same input request,
         // so each physical action costs a single pipe round-trip.
         if (action.type === "click") {
-          const px = Math.round((action.x / 1000) * (screenSize.width - 1));
-          const py = Math.round((action.y / 1000) * (screenSize.height - 1));
+          const px = originX + Math.round((action.x / 1000) * (screenSize.width - 1));
+          const py = originY + Math.round((action.y / 1000) * (screenSize.height - 1));
           const inputAction = action.button === "right" ? "right_click" : action.doubleClick ? "double_click" : "click";
           await bridge.sendInput({ action: inputAction, x: px, y: py });
           execution = { x: px, y: py, doubleClick: Boolean(action.doubleClick), native: true };
         } else if (action.type === "drag") {
-          const x1 = Math.round((action.x1 / 1000) * (screenSize.width - 1));
-          const y1 = Math.round((action.y1 / 1000) * (screenSize.height - 1));
-          const x2 = Math.round((action.x2 / 1000) * (screenSize.width - 1));
-          const y2 = Math.round((action.y2 / 1000) * (screenSize.height - 1));
+          const x1 = originX + Math.round((action.x1 / 1000) * (screenSize.width - 1));
+          const y1 = originY + Math.round((action.y1 / 1000) * (screenSize.height - 1));
+          const x2 = originX + Math.round((action.x2 / 1000) * (screenSize.width - 1));
+          const y2 = originY + Math.round((action.y2 / 1000) * (screenSize.height - 1));
           await bridge.sendInput({ action: "drag", x1, y1, x2, y2 });
           execution = { from: { x: x1, y: y1 }, to: { x: x2, y: y2 }, native: true };
         } else if (action.type === "type_text") {
@@ -1161,8 +1315,8 @@ async function executeComputerAction(sessionId, call, action, screenSize, { isLa
         } else if (action.type === "scroll") {
           const scrollOpts = { action: "scroll", direction: action.direction, ticks: action.ticks };
           if (Number.isInteger(action.x) && Number.isInteger(action.y)) {
-            scrollOpts.x = Math.round((action.x / 1000) * (screenSize.width - 1));
-            scrollOpts.y = Math.round((action.y / 1000) * (screenSize.height - 1));
+            scrollOpts.x = originX + Math.round((action.x / 1000) * (screenSize.width - 1));
+            scrollOpts.y = originY + Math.round((action.y / 1000) * (screenSize.height - 1));
           }
           await bridge.sendInput(scrollOpts);
           execution = { direction: action.direction, ticks: action.ticks, native: true };
@@ -1181,6 +1335,8 @@ async function executeComputerAction(sessionId, call, action, screenSize, { isLa
       broadcast("computer:action-result", { success: false, message });
       return { executed: false, message };
     }
+
+    showActionFocus(action, execution, undefined, screenSize);
 
     let frame;
     let verificationError;
@@ -1286,6 +1442,20 @@ async function setComputerControlEnabled(enabled) {
 }
 
 async function listScreenSources() {
+  const bridge = !desktopRobot ? getNativeBridge() : undefined;
+  if (bridge && typeof bridge.getMonitors === "function") {
+    try {
+      const info = await bridge.getMonitors();
+      const monitors = Array.isArray(info?.monitors) ? info.monitors : [];
+      if (monitors.length > 0) {
+        return monitors.map((monitor) => ({
+          id: `monitor:${monitor.index}`,
+          name: `Ekran ${monitor.index + 1}${monitor.primary ? " (Ana)" : ""} · ${monitor.width}×${monitor.height}`,
+          primary: Boolean(monitor.primary)
+        }));
+      }
+    } catch {}
+  }
   const sources = await desktopCapturer.getSources({
     types: ["screen"],
     thumbnailSize: { width: 0, height: 0 }
@@ -1763,6 +1933,20 @@ function registerIpcHandlers() {
     assertTrustedSender(event);
     return listScreenSources();
   });
+  ipcMain.handle("screen:select", (event, sourceId) => {
+    assertTrustedSender(event);
+    const value = typeof sourceId === "string" ? sourceId.trim() : "";
+    if (value.length > 256) throw new Error("Geçersiz ekran seçimi.");
+    if (value && !/^(monitor:\d+|screen:[A-Za-z0-9:_-]+)$/.test(value)) {
+      throw new Error("Geçersiz ekran seçimi.");
+    }
+    selectedMonitorId = value.startsWith("monitor:") ? value : "";
+    lastComputerFrame = undefined;
+    if (liveSession?.connection && computerControlEnabled && ["connected", "renewing"].includes(connectionState)) {
+      startLiveScreenFeed(liveSession.id);
+    }
+    return { id: selectedMonitorId };
+  });
   ipcMain.handle("screen:look", async (event, sourceId) => {
     assertTrustedSender(event);
     if (!["connected", "renewing"].includes(connectionState) || !liveSession?.connection) {
@@ -1783,7 +1967,20 @@ function registerIpcHandlers() {
       const currentSession = liveSession;
       let frameB64 = "";
       const requestedId = typeof sourceId === "string" ? sourceId.trim() : "";
-      if (!requestedId || requestedId === "primary") {
+      const selectedMonitor = await getMonitorBySourceId(requestedId);
+      if (selectedMonitor) {
+        const bridge = getNativeBridge();
+        if (!bridge) throw new Error("Seçili monitörü yakalamak için yerel C motoru gerekli.");
+        const shot = await bridge.capture({
+          ...(selectedMonitor.primary
+            ? { mode: "screen" }
+            : { mode: "region", x: selectedMonitor.x, y: selectedMonitor.y, w: selectedMonitor.width, h: selectedMonitor.height }),
+          maxWidth: 1280,
+          quality: 55
+        });
+        frameB64 = shot.jpegBase64 || "";
+        if (!frameB64) throw new Error("Seçilen ekrandan görüntü alınamadı.");
+      } else if (!requestedId || requestedId === "primary") {
         const frame = await capturePrimaryScreen();
         frameB64 = frameToBase64(frame);
         if (!frameB64) throw new Error("Ana ekrandan görüntü alınamadı.");
@@ -2155,6 +2352,10 @@ app.whenReady().then(async () => {
   });
   registerIpcHandlers();
   createWindow();
+  createOverlayWindow();
+  for (const eventName of ["display-added", "display-removed", "display-metrics-changed"]) {
+    try { screen.on?.(eventName, syncOverlayBounds); } catch {}
+  }
   createTray();
   const bridge = getNativeBridge();
   if (bridge) void bridge.ping().catch(() => {});

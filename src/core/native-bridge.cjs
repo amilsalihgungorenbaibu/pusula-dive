@@ -6,8 +6,16 @@ const readline = require("node:readline");
 
 const DEFAULT_BINARY = path.join(__dirname, "../../native/bin/mursid-native.exe");
 
+function resolveNativeBinary() {
+  if (typeof process.resourcesPath === "string" && process.resourcesPath) {
+    const packaged = path.join(process.resourcesPath, "native", "mursid-native.exe");
+    if (fs.existsSync(packaged)) return packaged;
+  }
+  return DEFAULT_BINARY;
+}
+
 function createNativeBridge({
-  binaryPath = DEFAULT_BINARY,
+  binaryPath = resolveNativeBinary(),
   spawnImpl = spawn,
   requestTimeoutMs = 10_000
 } = {}) {
@@ -173,4 +181,4 @@ function createNativeBridge({
   });
 }
 
-module.exports = { DEFAULT_BINARY, createNativeBridge };
+module.exports = { DEFAULT_BINARY, resolveNativeBinary, createNativeBridge };

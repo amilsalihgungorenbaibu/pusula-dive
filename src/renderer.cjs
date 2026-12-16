@@ -818,7 +818,10 @@ async function loadAdvancedPreferences() {
     updateVoiceOutputUI();
   }
   if (typeof prefs.microphoneId === "string") state.savedMicrophoneId = prefs.microphoneId;
-  if (typeof prefs.screenSourceId === "string") state.savedScreenSourceId = prefs.screenSourceId;
+  if (typeof prefs.screenSourceId === "string") {
+    state.savedScreenSourceId = prefs.screenSourceId;
+    void api.selectScreen?.(prefs.screenSourceId).catch(() => {});
+  }
   if (elements.removePlannerKey) elements.removePlannerKey.hidden = !info.hasPlannerKey;
   updatePlannerFieldsVisibility();
   const noteSummary = `Kayıtlı bağlam notu: ${info.factCount ?? 0}`;
@@ -997,6 +1000,7 @@ elements.microphoneSelect?.addEventListener("change", () => {
 elements.screenSelect?.addEventListener("change", () => {
   state.savedScreenSourceId = elements.screenSelect.value;
   void api.savePreferences?.({ screenSourceId: state.savedScreenSourceId }).catch(() => {});
+  void api.selectScreen?.(state.savedScreenSourceId).catch((error) => showToast(`Ekran seçilemedi: ${error.message}`));
 });
 
 elements.removePlannerKey?.addEventListener("click", async () => {
