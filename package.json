@@ -1,0 +1,24 @@
+{
+  "name": "mursid-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Mürşid — Gemini Live ile çalışan Windows sesli masaüstü yardımcısı",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:native": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-native.ps1",
+    "mcp": "node src/mcp-server.cjs",
+    "test": "node --test",
+    "lint": "eslint .",
+    "check": "node scripts/check-syntax.cjs"
+  },
+  "dependencies": {
+    "@google/genai": "^3.10.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "electron": "^45.7.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
+}

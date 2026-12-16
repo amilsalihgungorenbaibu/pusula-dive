@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'none'; img-src 'self' data:; media-src 'self' blob:"
+    >
+    <title>Mürşid</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body data-window-mode="compact">
+    <!-- Shared Mutmain-Family Tezyinat & Mürşid Logo Symbols -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="mursid-logo-mark" viewBox="0 0 180 180" fill="none">
+          <g transform="translate(90, 90)">
+            <circle cx="0" cy="0" r="56" stroke="var(--logo-primary, #8CC5DC)" stroke-width="2.1"/>
+            <circle cx="0" cy="0" r="53.2" stroke="var(--logo-primary, #8CC5DC)" stroke-width="1.35" stroke-dasharray="39.18 2.6" stroke-dashoffset="19.59"/>
+            <circle cx="0" cy="0" r="29.5" stroke="var(--logo-primary, #8CC5DC)" stroke-width="2.1"/>
+            <circle cx="0" cy="0" r="26.8" stroke="var(--logo-primary, #8CC5DC)" stroke-width="1.35"/>
+            <g stroke="var(--logo-primary, #8CC5DC)" stroke-linecap="round" stroke-linejoin="round">
+              <g transform="rotate(0)">
+                <path d="M -23.73 -57.28 C -16.8 -64.4 -7.5 -66.8 0 -75.2 C 7.5 -66.8 16.8 -64.4 23.73 -57.28" stroke-width="2.15"/>
+                <path d="M 0 -75.2 L 0 -78.0 M 0 -84.6 L 0 -86.8" stroke-width="1.85"/>
+                <path d="M 0 -77.8 Q 2.6 -81.2 0 -84.6 Q -2.6 -81.2 0 -77.8 Z" stroke-width="1.75" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.22"/>
+                <circle cx="0" cy="-90.4" r="2.1" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -31.8 C -8.6 -36.0 -11.4 -43.0 -5.6 -47.6 C -2.8 -49.8 -1.2 -50.4 0 -52.4 C 1.2 -50.4 2.8 -49.8 5.6 -47.6 C 11.4 -43.0 8.6 -36.0 0 -31.8 Z" stroke-width="1.9" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.10"/>
+                <path d="M 0 -46.2 L 2.2 -41.6 L 0 -37.8 L -2.2 -41.6 Z" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(90)">
+                <path d="M -23.73 -57.28 C -16.8 -64.4 -7.5 -66.8 0 -75.2 C 7.5 -66.8 16.8 -64.4 23.73 -57.28" stroke-width="2.15"/>
+                <path d="M 0 -75.2 L 0 -78.0 M 0 -84.6 L 0 -86.8" stroke-width="1.85"/>
+                <path d="M 0 -77.8 Q 2.6 -81.2 0 -84.6 Q -2.6 -81.2 0 -77.8 Z" stroke-width="1.75" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.22"/>
+                <circle cx="0" cy="-90.4" r="2.1" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -31.8 C -8.6 -36.0 -11.4 -43.0 -5.6 -47.6 C -2.8 -49.8 -1.2 -50.4 0 -52.4 C 1.2 -50.4 2.8 -49.8 5.6 -47.6 C 11.4 -43.0 8.6 -36.0 0 -31.8 Z" stroke-width="1.9" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.10"/>
+                <path d="M 0 -46.2 L 2.2 -41.6 L 0 -37.8 L -2.2 -41.6 Z" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(180)">
+                <path d="M -23.73 -57.28 C -16.8 -64.4 -7.5 -66.8 0 -75.2 C 7.5 -66.8 16.8 -64.4 23.73 -57.28" stroke-width="2.15"/>
+                <path d="M 0 -75.2 L 0 -78.0 M 0 -84.6 L 0 -86.8" stroke-width="1.85"/>
+                <path d="M 0 -77.8 Q 2.6 -81.2 0 -84.6 Q -2.6 -81.2 0 -77.8 Z" stroke-width="1.75" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.22"/>
+                <circle cx="0" cy="-90.4" r="2.1" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -31.8 C -8.6 -36.0 -11.4 -43.0 -5.6 -47.6 C -2.8 -49.8 -1.2 -50.4 0 -52.4 C 1.2 -50.4 2.8 -49.8 5.6 -47.6 C 11.4 -43.0 8.6 -36.0 0 -31.8 Z" stroke-width="1.9" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.10"/>
+                <path d="M 0 -46.2 L 2.2 -41.6 L 0 -37.8 L -2.2 -41.6 Z" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(270)">
+                <path d="M -23.73 -57.28 C -16.8 -64.4 -7.5 -66.8 0 -75.2 C 7.5 -66.8 16.8 -64.4 23.73 -57.28" stroke-width="2.15"/>
+                <path d="M 0 -75.2 L 0 -78.0 M 0 -84.6 L 0 -86.8" stroke-width="1.85"/>
+                <path d="M 0 -77.8 Q 2.6 -81.2 0 -84.6 Q -2.6 -81.2 0 -77.8 Z" stroke-width="1.75" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.22"/>
+                <circle cx="0" cy="-90.4" r="2.1" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -31.8 C -8.6 -36.0 -11.4 -43.0 -5.6 -47.6 C -2.8 -49.8 -1.2 -50.4 0 -52.4 C 1.2 -50.4 2.8 -49.8 5.6 -47.6 C 11.4 -43.0 8.6 -36.0 0 -31.8 Z" stroke-width="1.9" fill="var(--logo-primary, #8CC5DC)" fill-opacity="0.10"/>
+                <path d="M 0 -46.2 L 2.2 -41.6 L 0 -37.8 L -2.2 -41.6 Z" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(45)">
+                <path d="M -23.73 -57.28 C -17.5 -63.2 -7.5 -65.4 0 -72.0 C 7.5 -65.4 17.5 -63.2 23.73 -57.28" stroke-width="1.95"/>
+                <path d="M 0 -72.0 L 0 -82.0" stroke-width="1.7"/>
+                <circle cx="0" cy="-84.4" r="1.8" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -32.2 C -9.0 -36.0 -12.4 -43.4 -6.6 -47.8 C -3.5 -50.1 -1.4 -49.8 0 -51.6 C 1.4 -49.8 3.5 -50.1 6.6 -47.8 C 12.4 -43.4 9.0 -36.0 0 -32.2 Z" stroke-width="1.85"/>
+                <circle cx="0" cy="-42.0" r="1.65" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(135)">
+                <path d="M -23.73 -57.28 C -17.5 -63.2 -7.5 -65.4 0 -72.0 C 7.5 -65.4 17.5 -63.2 23.73 -57.28" stroke-width="1.95"/>
+                <path d="M 0 -72.0 L 0 -82.0" stroke-width="1.7"/>
+                <circle cx="0" cy="-84.4" r="1.8" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -32.2 C -9.0 -36.0 -12.4 -43.4 -6.6 -47.8 C -3.5 -50.1 -1.4 -49.8 0 -51.6 C 1.4 -49.8 3.5 -50.1 6.6 -47.8 C 12.4 -43.4 9.0 -36.0 0 -32.2 Z" stroke-width="1.85"/>
+                <circle cx="0" cy="-42.0" r="1.65" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(225)">
+                <path d="M -23.73 -57.28 C -17.5 -63.2 -7.5 -65.4 0 -72.0 C 7.5 -65.4 17.5 -63.2 23.73 -57.28" stroke-width="1.95"/>
+                <path d="M 0 -72.0 L 0 -82.0" stroke-width="1.7"/>
+                <circle cx="0" cy="-84.4" r="1.8" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -32.2 C -9.0 -36.0 -12.4 -43.4 -6.6 -47.8 C -3.5 -50.1 -1.4 -49.8 0 -51.6 C 1.4 -49.8 3.5 -50.1 6.6 -47.8 C 12.4 -43.4 9.0 -36.0 0 -32.2 Z" stroke-width="1.85"/>
+                <circle cx="0" cy="-42.0" r="1.65" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g transform="rotate(315)">
+                <path d="M -23.73 -57.28 C -17.5 -63.2 -7.5 -65.4 0 -72.0 C 7.5 -65.4 17.5 -63.2 23.73 -57.28" stroke-width="1.95"/>
+                <path d="M 0 -72.0 L 0 -82.0" stroke-width="1.7"/>
+                <circle cx="0" cy="-84.4" r="1.8" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+                <path d="M 0 -32.2 C -9.0 -36.0 -12.4 -43.4 -6.6 -47.8 C -3.5 -50.1 -1.4 -49.8 0 -51.6 C 1.4 -49.8 3.5 -50.1 6.6 -47.8 C 12.4 -43.4 9.0 -36.0 0 -32.2 Z" stroke-width="1.85"/>
+                <circle cx="0" cy="-42.0" r="1.65" fill="var(--logo-primary, #8CC5DC)" stroke="none"/>
+              </g>
+              <g stroke-width="1.45">
+                <g transform="rotate(22.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(67.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(112.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(157.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(202.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(247.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(292.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+                <g transform="rotate(337.5)"><path d="M 0 -61.5 L 0 -74.0"/><circle cx="0" cy="-76.5" r="1.4" fill="var(--logo-primary, #8CC5DC)" stroke="none"/></g>
+              </g>
+            </g>
+            <path d="M 0 -11.5 L 12.2 -12.2 L 11.5 0 L 12.2 12.2 L 0 11.5 L -12.2 12.2 L -11.5 0 L -12.2 -12.2 Z" fill="var(--logo-core, #FFFFFF)" fill-opacity="0.16" stroke="var(--logo-core, #FFFFFF)" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M 0 -24.8 L 4.8 -4.8 L 24.8 0 L 4.8 4.8 L 0 24.8 L -4.8 4.8 L -24.8 0 L -4.8 -4.8 Z" fill="var(--logo-bg, #0D2D3C)" stroke="var(--logo-core, #FFFFFF)" stroke-width="2.0" stroke-linejoin="round"/>
+            <path d="M 0 -24.8 L 4.8 -4.8 L 0 0 Z" fill="var(--logo-core, #FFFFFF)"/>
+            <path d="M 24.8 0 L 4.8 4.8 L 0 0 Z" fill="var(--logo-core, #FFFFFF)" fill-opacity="0.88"/>
+            <path d="M 0 24.8 L -4.8 4.8 L 0 0 Z" fill="var(--logo-core, #FFFFFF)" fill-opacity="0.72"/>
+            <path d="M -24.8 0 L -4.8 -4.8 L 0 0 Z" fill="var(--logo-core, #FFFFFF)" fill-opacity="0.88"/>
+            <circle cx="0" cy="0" r="4.8" fill="var(--logo-bg, #0D2D3C)" stroke="var(--logo-core, #FFFFFF)" stroke-width="1.85"/>
+            <circle cx="0" cy="0" r="2.1" fill="var(--logo-core, #FFFFFF)"/>
+          </g>
+        </symbol>
+
+        <symbol id="cedvel-corner-ornament" viewBox="0 0 44 44" fill="none">
+          <path d="M 10.5 23.5 L 10.5 20 A 9.5 9.5 0 0 1 20 10.5 L 23.5 10.5" stroke="#8CC5DC" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M 23 10.5 C 28 10.5, 32 9.15, 38 10.9 C 33.5 13.8, 28.5 14.1, 25.2 12.25 C 24.2 11.65, 23.5 10.9, 23 10.5 Z" fill="#8CC5DC" fill-opacity="0.18" stroke="#8CC5DC" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M 10.5 23 C 10.5 28, 9.15 32, 10.9 38 C 13.8 33.5, 14.1 28.5, 12.25 25.2 C 11.65 24.2, 10.9 23.5, 10.5 23 Z" fill="#8CC5DC" fill-opacity="0.18" stroke="#8CC5DC" stroke-width="1.1" stroke-linejoin="round"/>
+          <circle cx="41" cy="10.95" r="1" fill="#8CC5DC" opacity="0.85"/>
+          <circle cx="10.95" cy="41" r="1" fill="#8CC5DC" opacity="0.85"/>
+          <path d="M 16.1 25.5 Q 15 22 15 20 C 15 17.25, 15.9 15.9, 15.6 15.6 C 15.9 15.9, 17.25 15, 20 15 Q 22 15 25.5 16.1" stroke="rgba(98, 169, 197, 0.52)" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="18.4" cy="18.4" r="1" fill="#8CC5DC" opacity="0.68"/>
+        </symbol>
+
+        <symbol id="tezyin-fasila-rosette" viewBox="0 0 16 16" fill="none">
+          <path d="M 8 1.2 C 9.4 4.2 11.8 6.6 14.8 8 C 11.8 9.4 9.4 11.8 8 14.8 C 6.6 11.8 4.2 9.4 1.2 8 C 4.2 6.6 6.6 4.2 8 1.2 Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round" fill="currentColor" fill-opacity="0.16"/>
+          <circle cx="4.6" cy="4.6" r="0.85" fill="currentColor"/>
+          <circle cx="11.4" cy="4.6" r="0.85" fill="currentColor"/>
+          <circle cx="11.4" cy="11.4" r="0.85" fill="currentColor"/>
+          <circle cx="4.6" cy="11.4" r="0.85" fill="currentColor"/>
+          <circle cx="8" cy="8" r="1.75" fill="currentColor"/>
+        </symbol>
+
+        <symbol id="mutmain-settings-icon" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3.1L14.2 5.7L17.6 5.3L18.3 8.6L21.1 10.6L19.6 13.7L20.4 17.0L17.1 17.9L15.4 20.8L12 19.5L8.6 20.8L6.9 17.9L3.6 17.0L4.4 13.7L2.9 10.6L5.7 8.6L6.4 5.3L9.8 5.7L12 3.1Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.65" fill="none"/>
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="app-shell" id="app-shell">
+      <svg class="peek-watermark" aria-hidden="true" focusable="false">
+        <use href="#mursid-logo-mark"/>
+      </svg>
+
+      <!-- Compact / Peek Notch Strip -->
+      <button class="notch-strip" id="notch-strip" type="button" aria-label="Mürşid penceresini aç">
+        <span class="notch-mark" id="notch-mark" data-state="idle" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <circle class="emblem-aura" cx="14" cy="14" r="12.2"/>
+            <circle class="emblem-ring" cx="14" cy="14" r="9.6"/>
+            <circle class="emblem-pearl" cx="14" cy="2.6" r="1.05"/>
+            <circle class="emblem-pearl" cx="25.4" cy="14" r="1.05"/>
+            <circle class="emblem-pearl" cx="14" cy="25.4" r="1.05"/>
+            <circle class="emblem-pearl" cx="2.6" cy="14" r="1.05"/>
+            <path class="emblem-star" d="M14 6.2 15.8 12.2 21.8 14 15.8 15.8 14 21.8 12.2 15.8 6.2 14 12.2 12.2 14 6.2Z"/>
+            <circle class="emblem-pivot" cx="14" cy="14" r="2.1"/>
+            <circle class="emblem-core" cx="14" cy="14" r="0.95"/>
+          </svg>
+        </span>
+        <span class="notch-title">Mürşid</span>
+        <span class="notch-state" id="notch-state">Hazır</span>
+        <span class="notch-indicator" id="notch-indicator" data-state="idle" aria-hidden="true"></span>
+      </button>
+
+      <!-- Bildirim: yalnızca çentik görünümlerinde, tek bildirim -->
+      <div class="notch-notice" id="notch-notice" role="status" aria-live="polite" hidden>
+        <span class="notch-notice-dot" aria-hidden="true"></span>
+        <span id="notch-notice-text"></span>
+      </div>
+
+      <!-- Security Approval Gate Banner -->
+      <div class="approval-banner" id="approval-banner" role="alertdialog" aria-labelledby="approval-title" hidden>
+        <div class="approval-info">
+          <span class="approval-badge" id="approval-title">Onay Gerekli</span>
+          <p class="approval-summary" id="approval-summary"></p>
+          <p class="approval-reason" id="approval-reason"></p>
+          <p class="voice-hint" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none"><path d="M10 3.5a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 1 0 5 0V6A2.5 2.5 0 0 0 10 3.5Z" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 9.5v.5a4.5 4.5 0 0 0 9 0v-.5M10 14.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            "Evet" / "Hayır" · Ctrl+Alt+Y / N
+          </p>
+        </div>
+        <div class="approval-actions">
+          <button class="approval-approve" id="approval-approve" type="button">Onayla</button>
+          <button class="approval-deny" id="approval-deny" type="button">İptal</button>
+        </div>
+      </div>
+
+      <!-- Seçenek kartı -->
+      <div class="choice-card" id="choice-card" role="dialog" aria-labelledby="choice-question" hidden>
+        <p class="choice-question" id="choice-question"></p>
+        <div class="choice-list" id="choice-list"></div>
+        <p class="voice-hint" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none"><path d="M10 3.5a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 1 0 5 0V6A2.5 2.5 0 0 0 10 3.5Z" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 9.5v.5a4.5 4.5 0 0 0 9 0v-.5M10 14.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Numarayı ya da seçeneği söyle · Ctrl+Alt+1-4
+        </p>
+      </div>
+
+      <!-- Top Navigation Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <a class="brand" href="#" aria-label="Mürşid ana ekran">
+            <span class="brand-badge" aria-hidden="true">
+              <svg class="brand-badge-svg"><use href="#mursid-logo-mark"/></svg>
+            </span>
+            <span class="brand-cartouche">
+              <span class="brand-name">Mürşid</span>
+            </span>
+          </a>
+          <span class="engine-badge" id="engine-badge">Gemini Live</span>
+        </div>
+
+        <div class="topbar-right">
+          <span class="privacy-label">
+            <span class="privacy-dot" aria-hidden="true"></span>
+            <span id="privacy-state">C motoru hazır · mikrofon kapalı</span>
+          </span>
+          <button class="voice-output-toggle" id="voice-output-toggle" type="button" aria-pressed="false" aria-label="Sesli yanıtı aç" title="Sesli yanıtı aç/kapat">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 8v4h3l4 3V5l-4 3h-3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path class="voice-waves" d="M13.2 7.2a4 4 0 0 1 0 5.6m2-7.8a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              <path class="voice-muted" d="m13.8 8 3.6 4m0-4-3.6 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span id="voice-output-label">Sesli yanıt kapalı</span>
+          </button>
+          <button class="icon-button" id="window-mode-toggle" type="button" aria-label="Pencereyi büyüt" aria-expanded="false" title="Pencereyi büyüt">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M7 3.8H3.8V7M13 3.8h3.2V7M3.8 13v3.2H7m9.2-3.2v3.2H13" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="icon-button" id="settings-toggle" type="button" aria-label="Ayarları aç" title="Ayarlar">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <use href="#mutmain-settings-icon"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main-layout">
+        <section class="conversation-panel" aria-label="Çalışma alanı">
+          <!-- Zone 1: Live Session Control Stage -->
+          <div class="voice-stage" id="voice-stage" data-state="idle">
+            <div class="cedvel-outer" aria-hidden="true"></div>
+            <svg class="cedvel-corner cedvel-tl" aria-hidden="true"><use href="#cedvel-corner-ornament"/></svg>
+            <svg class="cedvel-corner cedvel-tr" aria-hidden="true"><use href="#cedvel-corner-ornament"/></svg>
+            <svg class="cedvel-corner cedvel-br" aria-hidden="true"><use href="#cedvel-corner-ornament"/></svg>
+            <svg class="cedvel-corner cedvel-bl" aria-hidden="true"><use href="#cedvel-corner-ornament"/></svg>
+            <svg class="hero-watermark" aria-hidden="true" focusable="false">
+              <use href="#mursid-logo-mark"/>
+            </svg>
+
+            <div class="orb-wrap">
+              <div class="orb-halo"></div>
+              <div class="orb">
+                <svg class="orb-emblem" aria-hidden="true"><use href="#mursid-logo-mark"/></svg>
+              </div>
+            </div>
+
+            <div class="stage-meta">
+              <div class="stage-title-row">
+                <p class="stage-title" id="stage-title">Mürşid hazır</p>
+                <div class="connection-pill" id="connection-pill" data-state="idle" role="status" aria-live="polite">
+                  <span class="connection-dot" aria-hidden="true"></span>
+                  <span id="connection-label">Hazır</span>
+                </div>
+              </div>
+              <p class="stage-caption" id="stage-caption">Konuş ya da komut yaz.</p>
+              <div class="peek-activity" id="peek-activity" aria-live="polite">
+                <span class="peek-activity-dot" aria-hidden="true"></span>
+                <span id="peek-activity-text">Hazır</span>
+              </div>
+            </div>
+
+            <div class="voice-meter" aria-label="Mikrofon seviyesi">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+
+            <div class="tezyin-fasila hero-fasila" aria-hidden="true">
+              <span class="fasila-line"></span>
+              <svg class="fasila-rosette"><use href="#tezyin-fasila-rosette"/></svg>
+              <span class="fasila-line"></span>
+            </div>
+
+            <div class="stage-actions">
+              <button class="primary-button" id="session-toggle" type="button" title="Google Gemini Live canlı sesli ve görüntülü görüşme">
+                <span id="session-button-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none">
+                    <path d="M10 3.5a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 1 0 5 0V6A2.5 2.5 0 0 0 10 3.5Z" stroke="currentColor" stroke-width="1.5"/>
+                    <path d="M5.5 9.5v.5a4.5 4.5 0 0 0 9 0v-.5M10 14.5v3M7.5 17.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span id="session-button-label">Canlı görüşme</span>
+              </button>
+              <button class="secondary-button screen-look-button" id="screen-look" type="button" aria-busy="false" aria-label="Ekrana bak" disabled title="Ekrana bak">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+              </button>
+            </div>
+
+            <section class="assistant-response" aria-label="Mürşid'in son yanıtı" aria-live="polite">
+              <span class="response-label" id="response-source-label">Son durum</span>
+              <p id="assistant-response-text">Bir komut verdiğinde sonucu burada görünür.</p>
+            </section>
+
+            <div class="stage-notes">
+              <p class="screen-share-note" id="screen-status" role="status" aria-live="polite">
+                Görüşme kapalıyken ekran görüntüsü gönderilmez.
+              </p>
+              <p class="computer-control-note" id="computer-control-status" role="status" aria-live="polite">
+                Otomatik · Acil durdurma: <kbd>Çift Esc</kbd>
+              </p>
+              <p class="latency-hud" id="latency-hud" aria-live="off">İlk ses: — · Adım: — · Kare: —</p>
+            </div>
+          </div>
+
+          <!-- Zone 2: Unified Command Bar & Quick Actions -->
+          <div class="command-zone">
+            <form class="text-composer" id="text-form">
+              <label class="sr-only" for="text-input">Mürşid'e komut yaz</label>
+              <input id="text-input" type="text" maxlength="2000" placeholder="Komut yaz…" autocomplete="off">
+              <span class="composer-route" id="composer-route-badge">Yerel / API</span>
+              <button class="composer-send" id="send-text" type="submit" aria-label="Komutu çalıştır">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M16.5 3.5 9.2 10.8M16.5 3.5l-4.5 13-2.8-5.7-5.7-2.8 13-4.5Z" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </form>
+
+            <div class="quick-chips" id="quick-chips" aria-label="Hızlı komutlar">
+              <button class="chip-btn" type="button" data-command="sistem durumu" title="Sistem durumu" aria-label="Sistem durumu">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.6" stroke="currentColor" stroke-width="1.5"/><path d="M7 16.5h6M10 13v3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </button>
+              <button class="chip-btn" type="button" data-command="sekmeleri listele" title="Açık sekmeler" aria-label="Açık sekmeler">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H8l1.5 2H15.5A1.5 1.5 0 0 1 17 8v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14V7.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="chip-btn" type="button" data-command="pencereleri listele" title="Pencereler" aria-label="Pencereler">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="1.8" stroke="currentColor" stroke-width="1.5"/><path d="M3 8h14" stroke="currentColor" stroke-width="1.5"/></svg>
+              </button>
+              <button class="chip-btn" type="button" data-command="masaüstünü listele" title="Masaüstü" aria-label="Masaüstü">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="3.5" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="3.5" y="11" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="11" width="5.5" height="5.5" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>
+              </button>
+              <button class="chip-btn" type="button" data-command="saat kaç" title="Saat ve tarih" aria-label="Saat ve tarih">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.7" stroke="currentColor" stroke-width="1.5"/><path d="M10 6.2V10l2.6 1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Zone 3: Tabbed Conversation & Activity Stream -->
+          <section class="transcript-panel" aria-label="Görüşme ve işlem akışı">
+            <div class="transcript-header">
+              <div class="stream-tabs" role="tablist" aria-label="Akış görünümü">
+                <button class="stream-tab is-active" id="stream-tab-transcript" type="button" role="tab" aria-selected="true" data-stream="transcript" title="Görüşme" aria-label="Görüşme">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5v-6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="stream-tab" id="stream-tab-activity" type="button" role="tab" aria-selected="false" data-stream="activity" title="İşlem günlüğü" aria-label="İşlem günlüğü">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span class="stream-count" id="activity-count">0</span>
+                </button>
+              </div>
+              <button class="text-button icon-text-button" id="clear-transcript" type="button" title="Temizle" aria-label="Temizle">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.6 9.2a1 1 0 0 0 1 .8h4.8a1 1 0 0 0 1-.8L14 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+
+            <div id="transcript-pane">
+              <div class="transcript-list" id="transcript-list" aria-live="polite" aria-relevant="additions text">
+                <div class="empty-transcript" id="empty-transcript">
+                  <span>Henüz kayıt yok.</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="activity-pane" hidden>
+              <div class="activity-list" id="activity-log-list" aria-live="polite">
+                <div class="empty-transcript" id="empty-activity">
+                  <span>Henüz işlem yok.</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- Clean 3-Tab Settings Drawer -->
+        <aside class="settings-panel" id="settings-panel" aria-label="Ayarlar" hidden>
+          <div class="settings-heading">
+            <div>
+              <h2>Ayarlar</h2>
+              
+            </div>
+            <button class="icon-button settings-close-btn" id="settings-close" type="button" aria-label="Ayarları kapat">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+
+          <nav class="settings-tabs" role="tablist" aria-label="Ayar kategorileri">
+            <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="engines">Model</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="control">Cihaz</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="privacy">Gizlilik</button>
+          </nav>
+
+          <!-- Tab 1: API & Models -->
+          <div class="tab-pane" data-pane="engines">
+            <div class="settings-card provider-card">
+              <span class="field-label">API Anahtarı</span>
+              <div class="provider-grid" role="group" aria-label="Bulut sağlayıcıları">
+                <button class="provider-btn" type="button" data-provider="gemini" title="Google Gemini" aria-label="Google Gemini"><img src="assets/providers/gemini.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="openai" title="OpenAI" aria-label="OpenAI"><img src="assets/providers/openai.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="anthropic" title="Claude (Anthropic)" aria-label="Claude (Anthropic)"><img src="assets/providers/anthropic.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="deepseek" title="DeepSeek" aria-label="DeepSeek"><img src="assets/providers/deepseek.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="openrouter" title="OpenRouter" aria-label="OpenRouter"><img src="assets/providers/openrouter.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+              </div>
+              <span class="field-label">Yerel modeller</span>
+              <div class="provider-grid" role="group" aria-label="Yerel model sağlayıcıları">
+                <button class="provider-btn" type="button" data-provider="ollama" title="Ollama" aria-label="Ollama"><img src="assets/providers/ollama.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="lmstudio" title="LM Studio" aria-label="LM Studio"><img src="assets/providers/lmstudio.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="llamacpp" title="llama.cpp" aria-label="llama.cpp"><img src="assets/providers/llamacpp.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+                <button class="provider-btn" type="button" data-provider="custom" title="Özel (OpenAI uyumlu)" aria-label="Özel (OpenAI uyumlu)"><img src="assets/providers/custom.svg" alt=""><i class="provider-dot" aria-hidden="true"></i></button>
+              </div>
+              <p class="inline-status" id="preferences-status" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="settings-card">
+              <label class="field-label" for="live-voice">Ses tonu</label>
+              
+              <select id="live-voice">
+                <option value="Kore">Kore (Varsayılan)</option>
+                <option value="Puck">Puck</option>
+                <option value="Aoede">Aoede</option>
+                <option value="Charon">Charon</option>
+                <option value="Fenrir">Fenrir</option>
+              </select>
+            </div>
+
+            <select id="planner-provider" hidden aria-hidden="true" tabindex="-1">
+              <option value="none">none</option>
+              <option value="gemini">gemini</option>
+              <option value="openai">openai</option>
+              <option value="anthropic">anthropic</option>
+              <option value="deepseek">deepseek</option>
+              <option value="openrouter">openrouter</option>
+              <option value="ollama">ollama</option>
+              <option value="lmstudio">lmstudio</option>
+              <option value="llamacpp">llamacpp</option>
+              <option value="custom">custom</option>
+            </select>
+          </div>
+
+          <div class="provider-modal" id="provider-modal" role="dialog" aria-modal="true" aria-labelledby="provider-modal-title" hidden>
+            <div class="provider-modal-card">
+              <div class="provider-modal-head">
+                <img id="provider-modal-icon" alt="">
+                <h3 id="provider-modal-title">API Anahtarı</h3>
+                <button class="icon-button" id="provider-modal-close" type="button" aria-label="Kapat" title="Kapat">
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
+                </button>
+              </div>
+
+              <div id="modal-gemini" hidden>
+                <div class="key-field">
+                  <input id="api-key" type="password" placeholder="API anahtarını yapıştır" autocomplete="off" spellcheck="false">
+                  <button class="reveal-button" id="reveal-key" type="button" aria-label="Anahtarı göster" title="Göster">Göster</button>
+                </div>
+                <div class="key-actions">
+                  <button class="settings-action-btn" id="save-key" type="button">Kaydet</button>
+                  <button class="text-button" id="use-gemini-planner" type="button">Yazılı komutlarda da kullan</button>
+                  <button class="text-button danger-text" id="remove-key" type="button" hidden>Sil</button>
+                </div>
+                <p class="inline-status" id="key-status" role="status" aria-live="polite"></p>
+              </div>
+
+              <div id="modal-planner" hidden>
+                <div class="planner-fields" id="planner-fields">
+                  <input class="settings-input" id="planner-model" type="text" placeholder="Model adı" autocomplete="off" spellcheck="false">
+                  <input class="settings-input" id="planner-base-url" type="url" placeholder="Adres (https://…/v1/chat/completions)" autocomplete="off" spellcheck="false" hidden>
+                  <div class="planner-key-wrap" id="planner-key-wrap">
+                    <input class="settings-input" id="planner-key" type="password" placeholder="API anahtarını yapıştır" autocomplete="off" spellcheck="false">
+                    <button class="text-button danger-text" id="remove-planner-key" type="button" hidden>Anahtarı sil</button>
+                  </div>
+                </div>
+                <div class="key-actions">
+                  <button class="settings-action-btn" id="save-preferences" type="button">Kaydet ve kullan</button>
+                  <button class="text-button" id="discover-local-llms" type="button" hidden>Tara</button>
+                </div>
+                <p class="inline-status" id="local-llm-discovery" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Voice, Screen & Native Engine -->
+          <div class="tab-pane" data-pane="control" hidden>
+            <div class="settings-card">
+              <div class="field-row">
+                <label class="field-label" for="microphone-select">Mikrofon</label>
+                <button class="text-button compact-btn" id="refresh-devices" type="button">Yenile</button>
+              </div>
+              <select id="microphone-select">
+                <option value="">Varsayılan mikrofon</option>
+              </select>
+            </div>
+
+            <div class="settings-card">
+              <div class="field-row">
+                <label class="field-label" for="screen-select">Ekran</label>
+                <button class="text-button compact-btn" id="refresh-screens" type="button">Yenile</button>
+              </div>
+              
+              <select id="screen-select">
+                <option value="">Ana ekran (otomatik)</option>
+              </select>
+            </div>
+
+            <div class="settings-card">
+              <label class="field-label">Bilgisayar kontrolü</label>
+              
+              <button class="settings-action-btn computer-control-button" id="computer-control-toggle" type="button" aria-pressed="false" disabled>
+                Bilgisayar kontrolünü aç
+              </button>
+            </div>
+
+            <div class="settings-card">
+              <label class="field-label">Yerel motor</label>
+              <p class="field-help" id="native-engine-status">Kontrol ediliyor…</p>
+              <div class="key-actions">
+                <button class="settings-action-btn" id="run-native-bench" type="button">Hız ölçümü yap</button>
+              </div>
+              <p class="inline-status" id="native-bench-result" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <!-- Tab 3: Privacy & Memory -->
+          <div class="tab-pane" data-pane="privacy" hidden>
+            <div class="settings-card">
+              <div class="field-row">
+                <label class="field-label">Bağlam hafızası</label>
+                <button class="text-button danger-text compact-btn" id="clear-memory" type="button">Temizle</button>
+              </div>
+              <p class="field-help" id="memory-summary">Kayıtlı bağlam notu kontrol ediliyor…</p>
+            </div>
+
+            <div class="privacy-card">
+              <h3>Gizlilik</h3>
+              <ul class="privacy-list">
+                <li>Anahtarlar DPAPI ile şifrelenir.</li>
+                <li>Ekran yalnızca görüşmede gider, kaydedilmez.</li>
+                <li>Yıkıcı işlemler onay ister.</li>
+                <li>Parola alanları korunur.</li>
+              </ul>
+            </div>
+
+            <div class="tezyin-fasila settings-fasila" aria-hidden="true">
+              <span class="fasila-line"></span>
+              <svg class="fasila-rosette"><use href="#tezyin-fasila-rosette"/></svg>
+              <span class="fasila-line"></span>
+            </div>
+
+            <p class="settings-footnote">Aç/kapat: <kbd>Ctrl+Alt+M</kbd> · Acil durdur: <kbd>Çift Esc</kbd></p>
+          </div>
+        </aside>
+      </main>
+
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+    <script src="renderer.cjs"></script>
+  </body>
+</html>
