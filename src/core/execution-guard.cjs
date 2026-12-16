@@ -169,24 +169,33 @@ function createApprovalGate({ onRequest = () => {}, onClear = () => {}, timeoutM
 
   return Object.freeze({
     request({ action, reason }) {
+      const signature = actionSignature(action);
+      if (pending && pending.signature === signature) {
+        return pending.promise;
+      }
       if (pending) {
         clearPending(false, "Yeni onay isteği geldi.");
       }
       const requestId = randomUUID();
       const summary = summarizeAction(action);
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          clearPending(false, "Onay süresi doldu.");
-        }, timeoutMs);
-        pending = { requestId, resolve, timer, action, reason };
-        onRequest({
-          requestId,
-          actionType: action.type,
-          summary,
-          purpose: action.purpose || "",
-          reason: reason || "Bu işlem kullanıcı onayı gerektiriyor."
-        });
+      let resolvePending;
+      const promise = new Promise((resolve) => {
+        resolvePending = resolve;
       });
+      const timer = setTimeout(() => {
+        if (pending?.requestId === requestId) {
+          clearPending(false, "Onay süresi doldu.");
+        }
+      }, timeoutMs);
+      pending = { requestId, resolve: resolvePending, timer, action, reason, signature, promise };
+      onRequest({
+        requestId,
+        actionType: action.type,
+        summary,
+        purpose: action.purpose || "",
+        reason: reason || "Bu işlem kullanıcı onayı gerektiriyor."
+      });
+      return promise;
     },
     respond(requestId, approved) {
       if (!pending || pending.requestId !== requestId) return false;

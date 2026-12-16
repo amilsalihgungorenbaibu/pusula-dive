@@ -14,6 +14,7 @@ test("Live API config requests Turkish audio with transcripts", () => {
   assert.match(config.systemInstruction, /browser_tabs/);
   assert.match(config.systemInstruction, /file_action/);
   assert.match(config.systemInstruction, /run_command/);
+  assert.match(config.systemInstruction, /onay penceresinde Onayla ya da İptal dedikten sonra aynı işlem için tekrar onay isteme/i);
   assert.match(config.systemInstruction, /fare imlecini ele geçirmemek/);
   assert.equal(config.realtimeInputConfig.automaticActivityDetection.endOfSpeechSensitivity, "END_SENSITIVITY_HIGH");
   assert.equal(config.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 420);

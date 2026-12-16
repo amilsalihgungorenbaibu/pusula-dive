@@ -49,10 +49,14 @@ test("approval gate resolves only via explicit local response and cancels cleanl
   const action = { type: "run_command", shell: "powershell", command: "Remove-Item -Recurse -Force tmp", purpose: "klasörü sil" };
   assert.match(summarizeAction(action), /POWERSHELL:/);
 
-  const p1 = gate.request({ action, reason: "Yıkıcı komut" });
+  const p0 = gate.request({ action, reason: "Yıkıcı komut" });
+  const duplicate = gate.request({ action, reason: "Yıkıcı komut" });
   assert.equal(requests.length, 1);
+  assert.equal(duplicate, p0);
   assert.equal(gate.respond("wrong-id", true), false);
   assert.equal(gate.respond(requests[0].requestId, true), true);
+  assert.equal(gate.respond(requests[0].requestId, true), false);
+  const p1 = p0;
   assert.equal(await p1, true);
   assert.equal(cleared.length, 1);
 

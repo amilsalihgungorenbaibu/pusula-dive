@@ -203,7 +203,8 @@ function showApprovalRequest(payload) {
   elements.approvalBanner.hidden = false;
 }
 
-function clearApprovalRequest() {
+function clearApprovalRequest(requestId) {
+  if (requestId && state.pendingApprovalId && state.pendingApprovalId !== requestId) return;
   state.pendingApprovalId = undefined;
   elements.approvalBanner.hidden = true;
 }
@@ -301,8 +302,10 @@ function updateWindowMode(mode) {
   const previous = state.windowMode;
   state.windowMode = mode;
   document.body.dataset.windowMode = mode;
-  if (mode !== "peek") delete document.body.dataset.notchTransition;
-  else if (previous !== "peek") document.body.dataset.notchTransition = "expanding";
+  if (mode === "expanded" || mode === "compact") delete document.body.dataset.notchTransition;
+  else if (mode !== "peek") {
+    if (previous !== mode) document.body.dataset.notchTransition = "expanding";
+  } else if (previous !== "peek") document.body.dataset.notchTransition = "expanding";
   const expanded = mode === "expanded";
   elements.windowModeToggle.setAttribute("aria-expanded", String(expanded));
   elements.windowModeToggle.setAttribute("aria-label", expanded ? "Çentiğe küçült" : "Pencereyi büyüt");
@@ -1208,8 +1211,8 @@ api.onExecutionMode?.(({ mode }) => {
 api.onApprovalRequest?.((payload) => {
   showApprovalRequest(payload);
 });
-api.onApprovalClear?.(() => {
-  clearApprovalRequest();
+api.onApprovalClear?.((payload) => {
+  clearApprovalRequest(payload?.requestId);
 });
 api.onChoiceRequest?.((payload) => showChoiceRequest(payload));
 api.onChoiceClear?.(() => clearChoiceRequest());

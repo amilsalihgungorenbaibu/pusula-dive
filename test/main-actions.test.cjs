@@ -297,6 +297,56 @@ test("preflight capture failures surface without executing", async () => {
   assert.equal(messages.some(({ channel }) => channel === "app:notice"), true);
 });
 
+test("a denied approval is not shown again when the model replays the same action", async () => {
+  const { context, responses, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+  const callExpr = (id) => `handleLiveToolCall(1, { functionCalls: [{
+    id: "${id}", name: "manage_window", args: { action: "close", target: "Belge.txt — Not Defteri", purpose: "belgeyi kapat" }
+  }] })`;
+  const first = vm.runInContext(callExpr("close-1"), context);
+  await new Promise(setImmediate);
+  const requests = messages.filter(({ channel }) => channel === "approval:request");
+  assert.equal(requests.length, 1);
+  assert.equal(vm.runInContext(`approvalGate.respond(${JSON.stringify(requests[0].payload.requestId)}, false)`, context), true);
+  await first;
+  assert.match(responses[0].functionResponses[0].response.error.message, /onaylamadı.*iptal etti/i);
+  assert.equal(messages.some(({ channel }) => channel === "approval:clear"), true);
+
+  await vm.runInContext(callExpr("close-2"), context);
+  assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, 1);
+  assert.equal(responses.length, 2);
+  assert.match(responses[1].functionResponses[0].response.error.message, /az önce reddetti.*yeniden onay isteme/i);
+});
+
+test("an approved action replays without another approval prompt inside the replay window", async () => {
+  const { context, responses, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+  let closes = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => [{ hwnd: 55, pid: 12, processName: "notepad", title: "Belge.txt — Not Defteri", isForeground: true }],
+    manageWindow: async () => { closes++; return { ok: true }; },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge", context);
+  const callExpr = (id) => `handleLiveToolCall(1, { functionCalls: [{
+    id: "${id}", name: "manage_window", args: { action: "close", target: "Belge.txt — Not Defteri", purpose: "belgeyi kapat" }
+  }] })`;
+  const first = vm.runInContext(callExpr("close-ok-1"), context);
+  await new Promise(setImmediate);
+  const requests = messages.filter(({ channel }) => channel === "approval:request");
+  assert.equal(requests.length, 1);
+  assert.equal(vm.runInContext(`approvalGate.respond(${JSON.stringify(requests[0].payload.requestId)}, true)`, context), true);
+  await first;
+  assert.equal(closes, 1);
+  assert.equal(responses[0].functionResponses[0].response.output.executed, true);
+
+  await vm.runInContext(callExpr("close-ok-2"), context);
+  assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, 1);
+  assert.equal(closes, 2);
+  assert.equal(responses.length, 2);
+});
+
 test("notch modes use the top screen edge and the full desktop work area", () => {
   const { context } = createHarness();
   const states = [];
@@ -313,13 +363,13 @@ test("notch modes use the top screen edge and the full desktop work area", () =>
   assert.deepEqual({ ...states.at(-1).bounds }, { x: 900, y: 0, width: 120, height: 30 });
   assert.deepEqual(states.at(-2), { skipTaskbar: true });
   vm.runInContext('setWindowMode("notice")', context);
-  assert.deepEqual({ ...states.at(-1).bounds }, { x: 788, y: 0, width: 344, height: 92 });
+  assert.deepEqual({ ...states.at(-1).bounds }, { x: 780, y: 0, width: 360, height: 102 });
   vm.runInContext('setWindowMode("peek")', context);
-  assert.deepEqual({ ...states.at(-1).bounds }, { x: 760, y: 0, width: 400, height: 184 });
+  assert.deepEqual({ ...states.at(-1).bounds }, { x: 752, y: 0, width: 416, height: 196 });
   vm.runInContext('setWindowMode("approval")', context);
-  assert.deepEqual({ ...states.at(-1).bounds }, { x: 750, y: 0, width: 420, height: 172 });
+  assert.deepEqual({ ...states.at(-1).bounds }, { x: 742, y: 0, width: 436, height: 186 });
   vm.runInContext('setWindowMode("choice")', context);
-  assert.deepEqual({ ...states.at(-1).bounds }, { x: 750, y: 0, width: 420, height: 236 });
+  assert.deepEqual({ ...states.at(-1).bounds }, { x: 742, y: 0, width: 436, height: 282 });
   vm.runInContext('setWindowMode("expanded")', context);
   assert.deepEqual({ ...states.at(-1).bounds }, { x: 0, y: 0, width: 1920, height: 1040 });
   assert.deepEqual(states.at(-2), { skipTaskbar: false });

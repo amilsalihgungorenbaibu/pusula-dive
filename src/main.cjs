@@ -15,6 +15,7 @@ const { PROVIDER_PRESETS, askPlanner, discoverLocalLlms } = require("./core/plan
 const { runLocalCommand } = require("./core/local-agent.cjs");
 const { findAndAct } = require("./core/uia-find.cjs");
 const {
+  actionSignature,
   checkModePolicy,
   createApprovalGate,
   createRepeatGuard,
@@ -51,6 +52,7 @@ const SCREEN_FEED_ACTIVE_INTERVAL_MS = 200;
 const SCREEN_FEED_MAX_WIDTH = 768;
 const SCREEN_FEED_QUALITY = 48;
 const SCREEN_FEED_NOTICE_INTERVAL_MS = 10_000;
+const APPROVAL_REPLAY_WINDOW_MS = 5_000;
 
 const runtimeMetrics = createRuntimeMetrics();
 
@@ -93,6 +95,7 @@ let currentPreflight;
 let activeActionAbortController;
 let actionApprovalHandler;
 let executionMode = "auto";
+const recentApprovalOutcomes = new Map();
 const repeatGuard = createRepeatGuard();
 const approvalGate = createApprovalGate({
   onRequest: (payload) => {
@@ -288,6 +291,35 @@ async function requestActionApproval({ sessionId, call, action, reason }) {
     return actionApprovalHandler({ sessionId, call, action, reason });
   }
   return approvalGate.request({ action, reason });
+}
+
+function requiresLocalApproval(action) {
+  return Boolean(action && (
+    action.requiresConfirmation ||
+    (action.type === "manage_window" && action.action === "close") ||
+    (action.type === "file_action" && action.action === "trash") ||
+    (["uia_action", "uia_find_and_act"].includes(action.type) && isConsequentialComputerAction(action))
+  ));
+}
+
+function rememberApprovalOutcome(action, outcome) {
+  const key = actionSignature(action);
+  recentApprovalOutcomes.set(key, { ...outcome, at: Date.now() });
+  if (recentApprovalOutcomes.size > 32) {
+    const oldest = recentApprovalOutcomes.keys().next().value;
+    if (oldest !== undefined) recentApprovalOutcomes.delete(oldest);
+  }
+}
+
+function recentApprovalOutcome(action) {
+  const key = actionSignature(action);
+  const entry = recentApprovalOutcomes.get(key);
+  if (!entry) return undefined;
+  if (Date.now() - entry.at > APPROVAL_REPLAY_WINDOW_MS) {
+    recentApprovalOutcomes.delete(key);
+    return undefined;
+  }
+  return entry;
 }
 
 function broadcast(channel, payload) {
@@ -690,6 +722,7 @@ function setComputerControlState(enabled, { syncRemote = true } = {}) {
     approvalGate.cancelAll("Bilgisayar kontrolü kapatıldı.");
     choiceGate.cancelAll("Bilgisayar kontrolü kapatıldı.");
     repeatGuard.reset();
+    recentApprovalOutcomes.clear();
     stopLiveScreenFeed();
   } else if (liveSession?.connection && ["connected", "renewing"].includes(connectionState)) {
     startLiveScreenFeed(liveSession.id);
@@ -967,15 +1000,32 @@ async function executeCursorFreeAction(sessionId, call, action, { isLastInBatch 
     return { executed: false, message: "Bilgisayar kontrolü kapalı." };
   }
 
-  if (action.requiresConfirmation || (action.type === "manage_window" && action.action === "close") ||
-      (action.type === "file_action" && action.action === "trash") ||
-      (["uia_action", "uia_find_and_act"].includes(action.type) && isConsequentialComputerAction(action))) {
+  if (requiresLocalApproval(action)) {
     const reason = action.riskReason || "Bu sonuç doğuran işlem kullanıcı onayı gerektiriyor.";
-    const approved = await requestActionApproval({ sessionId, call, action, reason });
-    if (!approved || !computerControlEnabled || liveSession?.id !== sessionId) {
-      logActivity({ kind: "denied", summary: summarizeAction(action), detail: "Kullanıcı onaylamadı." });
-      rejectLiveToolCall(sessionId, call, "Kullanıcı bu yüksek riskli işlemi onaylamadı.");
+    const previous = recentApprovalOutcome(action);
+    if (previous?.approved === false) {
+      logActivity({
+        kind: "denied",
+        summary: summarizeAction(action),
+        detail: "Kısa süre önce reddedilen eylem için yeniden onay istenmedi."
+      });
+      rejectLiveToolCall(sessionId, call, "Kullanıcı bu işlemi az önce reddetti. Aynı eylem için yeniden onay isteme ve eylemi tekrar deneme; kullanıcıya kısaca iptal edildiğini bildir.");
       return { executed: false, message: "İşlem kullanıcı tarafından reddedildi." };
+    }
+    if (!previous?.approved) {
+      const approved = await requestActionApproval({ sessionId, call, action, reason });
+      if (!approved) {
+        rememberApprovalOutcome(action, { approved: false });
+        logActivity({ kind: "denied", summary: summarizeAction(action), detail: "Kullanıcı onaylamadı." });
+        rejectLiveToolCall(sessionId, call, "Kullanıcı bu yüksek riskli işlemi onaylamadı ve iptal etti. Aynı eylem için yeniden onay isteme veya tekrar deneme; kullanıcıya kısaca iptal edildiğini bildir.");
+        return { executed: false, message: "İşlem kullanıcı tarafından reddedildi." };
+      }
+      rememberApprovalOutcome(action, { approved: true });
+    }
+    if (!computerControlEnabled || liveSession?.id !== sessionId) {
+      logActivity({ kind: "denied", summary: summarizeAction(action), detail: "Onay sonrası oturum kapandı." });
+      rejectLiveToolCall(sessionId, call, "Onaydan sonra bilgisayar kontrolü kapandığı için işlem uygulanmadı.");
+      return { executed: false, message: "Bilgisayar kontrolü kapalı." };
     }
   }
 
@@ -2157,10 +2207,10 @@ function registerIpcHandlers() {
 
 const NOTCH_BOUNDS = {
   compact: { width: 120, height: 30 },
-  notice: { width: 344, height: 92 },
-  approval: { width: 420, height: 172 },
-  choice: { width: 420, height: 236 },
-  peek: { width: 400, height: 184 }
+  notice: { width: 360, height: 102 },
+  approval: { width: 436, height: 186 },
+  choice: { width: 436, height: 282 },
+  peek: { width: 416, height: 196 }
 };
 let peekWatchTimer;
 let peekOutsideTicks = 0;
