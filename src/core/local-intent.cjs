@@ -186,6 +186,12 @@ const QUICK_OPEN_ALIASES = Object.freeze({
   discord: "Discord"
 });
 
+const KNOWN_APP_TARGETS = new Set([...Object.values(QUICK_OPEN_ALIASES), ...Object.keys(DIRECT_LAUNCH_MAP)]);
+
+function isKnownAppTarget(target) {
+  return typeof target === "string" && KNOWN_APP_TARGETS.has(target);
+}
+
 function resolveAppTarget(rawName) {
   const cleaned = stripTurkishObjectSuffix(rawName);
   const folded = foldTr(cleaned);
@@ -335,6 +341,7 @@ function parseLocalIntent(input) {
     const winActFirstWord = winActTargetRaw.split(/\s+/)[0] || "";
     if (!winActTargetRaw || ["bir", "su", "o", "bu", "hangi", "ne", "neden"].includes(winActFirstWord)) return null;
     const target = resolveAppTarget(winAct[1]);
+    if (!target || !isKnownAppTarget(target)) return null;
     const verb = winAct[2];
     const action = verb.startsWith("kucult") || verb.startsWith("simge") ? "minimize"
       : verb.startsWith("buyut") || verb.startsWith("tam") ? "maximize"
