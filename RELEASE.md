@@ -4,7 +4,7 @@ Pusula Dive, **GitHub Releases** üzerinden ek bağımlılık gerektirmeden gün
 
 ## 1. İlk GitHub Deposu Kurulumu
 
-Varsayılan depo adresi `package.json` içinde `amilsalih/pusula-dive` olarak ayarlandı. Farklı bir kullanıcı adı veya depo adı seçersen iki alanı değiştir:
+Varsayılan depo adresi `package.json` içinde `amilsalihgungorenbaibu/pusula-dive` olarak ayarlandı. Farklı bir kullanıcı adı veya depo adı seçersen iki alanı değiştir:
 
 1. `package.json` → `repository.url`
 2. `package.json` → `build.publish[0].owner` ve `repo`

@@ -1,5 +1,5 @@
 (() => {
-  const OWNER = "amilsalih";
+  const OWNER = "amilsalihgungorenbaibu";
   const REPO = "pusula-dive";
   const REPO_URL = `https://github.com/${OWNER}/${REPO}`;
   const RELEASES_URL = `${REPO_URL}/releases`;

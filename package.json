@@ -7,7 +7,7 @@
   "author": "Amil Salih Güngören",
   "repository": {
     "type": "git",
-    "url": "https://github.com/amilsalih/pusula-dive.git"
+    "url": "https://github.com/amilsalihgungorenbaibu/pusula-dive.git"
   },
   "main": "src/main.cjs",
   "scripts": {
@@ -30,7 +30,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "amilsalih",
+        "owner": "amilsalihgungorenbaibu",
         "repo": "pusula-dive"
       }
     ],
