@@ -41,7 +41,10 @@ git push --follow-tags
 
 ## 4. Tanıtım ve İndirme Sitesi (GitHub Pages)
 
+Canlı adres: **https://amilsalihgungorenbaibu.github.io/pusula-dive/**
+
 `docs/` klasöründeki tanıtım ve indirme sitesi `.github/workflows/pages.yml` ile otomatik yayınlanır:
 
 1. GitHub deposunda **Settings → Pages → Build and deployment → Source** seçeneğini **GitHub Actions** yap.
-2. `main` dalına gönderilen her değişiklikte site otomatik yayınlanır ve GitHub Releases API üzerinden en son sürümün `.exe` bağlantısını, dosya boyutunu ve SHA-256 özetini canlı gösterir.
+2. `main` dalına gönderilen her `docs/` değişikliğinde site otomatik yayınlanır ve GitHub Releases API üzerinden en son sürümün `.exe` bağlantısını, dosya boyutunu ve SHA-256 özetini canlı gösterir.
+3. İlk gönderimde Pages henüz etkin olmadığı için `configure-pages` adımı `Not Found` hatası verirse, ayarı açtıktan sonra başarısız çalıştırmada **Re-run all jobs** de ya da yeni bir `docs/` commit'i gönder.

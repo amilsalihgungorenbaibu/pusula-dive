@@ -124,7 +124,7 @@
     if (els.navDownload) els.navDownload.href = LATEST_RELEASE_URL;
     if (els.releasePageLink) els.releasePageLink.href = LATEST_RELEASE_URL;
     if (els.shaText) {
-      els.shaText.textContent = "SHA-256 doğrulama özeti GitHub Releases sayfasındaki SHA256SUMS.txt dosyasında yayınlanır.";
+      els.shaText.textContent = "SHA-256 doğrulama özeti GitHub Releases sayfasındaki SHA256SUMS.txt dosyasında yer alır.";
     }
   }
 
@@ -174,7 +174,7 @@
               sha = parseSha256Sums(await sumRes.text(), exeAsset.name);
             }
           } catch {
-            // CORS engeli durumunda aşağıdaki yedek mesaj gösterilir
+            // CORS engeli durumunda aşağıdaki yedek mesaj görünür
           }
         }
         if (sha) {
@@ -198,4 +198,119 @@
   }
 
   loadLatestRelease();
+
+  // Video chapter jump controls + active chapter highlight
+  const promoVideo = document.getElementById("promo-video");
+  const chapterBtns = Array.from(document.querySelectorAll("[data-seek]"));
+  if (promoVideo && chapterBtns.length > 0) {
+    const syncActiveChapter = () => {
+      const now = promoVideo.currentTime || 0;
+      for (const btn of chapterBtns) {
+        const start = Number(btn.getAttribute("data-seek"));
+        const end = Number(btn.getAttribute("data-end"));
+        const active = Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
+        btn.classList.toggle("is-active", active);
+      }
+    };
+
+    promoVideo.addEventListener("timeupdate", syncActiveChapter);
+
+    for (const btn of chapterBtns) {
+      btn.addEventListener("click", () => {
+        const targetTime = Number(btn.getAttribute("data-seek"));
+        if (!Number.isFinite(targetTime)) return;
+        const jump = () => {
+          promoVideo.currentTime = targetTime;
+          syncActiveChapter();
+          const p = promoVideo.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        };
+        if (promoVideo.readyState >= 1) jump();
+        else {
+          promoVideo.addEventListener("loadedmetadata", jump, { once: true });
+          promoVideo.load();
+        }
+      });
+    }
+  }
+
+  // Zero-dependency accessible lightbox (deduplicates hero preview trigger)
+  const lightbox = document.getElementById("gallery-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxCaption = document.getElementById("lightbox-caption");
+  const lightboxCounter = document.getElementById("lightbox-counter");
+  const lightboxCloseBtn = document.getElementById("lightbox-close-btn");
+  const lightboxPrev = document.getElementById("lightbox-prev");
+  const lightboxNext = document.getElementById("lightbox-next");
+  const galleryTriggers = Array.from(document.querySelectorAll("[data-lightbox-src]"));
+  const galleryItems = [];
+  const srcToIndex = new Map();
+
+  for (const el of galleryTriggers) {
+    const src = el.getAttribute("data-lightbox-src") || "";
+    if (!src) continue;
+    if (!srcToIndex.has(src)) {
+      srcToIndex.set(src, galleryItems.length);
+      galleryItems.push({
+        src,
+        title: el.getAttribute("data-lightbox-title") || "",
+        caption: el.getAttribute("data-lightbox-caption") || ""
+      });
+    }
+  }
+
+  if (lightbox && lightboxImg && galleryItems.length > 0) {
+    let activeIndex = 0;
+    let lastFocused = null;
+
+    function showLightboxItem(index) {
+      activeIndex = (index + galleryItems.length) % galleryItems.length;
+      const item = galleryItems[activeIndex];
+      lightboxImg.src = item.src;
+      lightboxImg.alt = item.title;
+      if (lightboxTitle) lightboxTitle.textContent = item.title;
+      if (lightboxCaption) lightboxCaption.textContent = item.caption;
+      if (lightboxCounter) lightboxCounter.textContent = `${activeIndex + 1} / ${galleryItems.length}`;
+    }
+
+    function openLightbox(index) {
+      lastFocused = document.activeElement;
+      showLightboxItem(index);
+      lightbox.hidden = false;
+      document.body.style.overflow = "hidden";
+      if (lightboxCloseBtn) lightboxCloseBtn.focus();
+    }
+
+    function closeLightbox() {
+      if (lightbox.hidden) return;
+      lightbox.hidden = true;
+      document.body.style.overflow = "";
+      if (lastFocused && typeof lastFocused.focus === "function") {
+        lastFocused.focus();
+      }
+    }
+
+    for (const el of galleryTriggers) {
+      const src = el.getAttribute("data-lightbox-src") || "";
+      const idx = srcToIndex.get(src);
+      if (idx !== undefined) {
+        el.addEventListener("click", () => openLightbox(idx));
+      }
+    }
+
+    for (const closer of lightbox.querySelectorAll("[data-lightbox-close]")) {
+      closer.addEventListener("click", closeLightbox);
+    }
+    if (lightboxCloseBtn) lightboxCloseBtn.addEventListener("click", closeLightbox);
+    if (lightboxPrev) lightboxPrev.addEventListener("click", () => showLightboxItem(activeIndex - 1));
+    if (lightboxNext) lightboxNext.addEventListener("click", () => showLightboxItem(activeIndex + 1));
+
+    document.addEventListener("keydown", (ev) => {
+      if (lightbox.hidden) return;
+      if (ev.key === "Escape") closeLightbox();
+      else if (ev.key === "ArrowLeft") showLightboxItem(activeIndex - 1);
+      else if (ev.key === "ArrowRight") showLightboxItem(activeIndex + 1);
+    });
+  }
 })();
