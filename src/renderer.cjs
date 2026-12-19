@@ -1,4 +1,4 @@
-const api = window.mursid;
+const api = window.pusula;
 
 const state = {
   connection: "idle",
@@ -10,6 +10,11 @@ const state = {
   micToken: 0,
   outputSources: new Set(),
   nextPlaybackTime: 0,
+  outputPlaybackEndAt: 0,
+  outputPlaybackUntil: 0,
+  audioIoState: "idle",
+  liveFullDuplex: false,
+  browserBridgeToken: "",
   toastTimer: undefined,
   screenLooking: false,
   computerControlEnabled: false,
@@ -42,13 +47,31 @@ const elements = Object.fromEntries([
   "computer-control-status", "transcript-list", "transcript-pane", "activity-pane", "activity-log-list",
   "empty-activity", "activity-count", "stream-tab-transcript", "stream-tab-activity",
   "empty-transcript", "clear-transcript", "text-form", "text-input", "send-text", "composer-route-badge", "quick-chips",
-  "provider-modal", "provider-modal-icon", "provider-modal-title", "provider-modal-close", "modal-gemini", "modal-planner", "use-gemini-planner",
+  "provider-modal", "provider-modal-icon", "provider-modal-title", "provider-modal-group", "provider-modal-help", "provider-modal-close", "modal-gemini", "modal-planner", "use-gemini-planner", "reveal-planner-key", "test-provider-btn",
+  "home-update-btn", "home-update-label", "home-update-dot", "update-settings-card",
+  "blocked-apps-chips", "open-blocked-apps-modal-btn", "blocked-apps-modal", "blocked-apps-modal-close", "blocked-apps-search", "blocked-apps-refresh", "blocked-apps-manual-input", "blocked-apps-manual-add", "blocked-apps-picker-list", "blocked-apps-selected-count", "blocked-apps-cancel", "blocked-apps-apply",
+  "open-mcp-modal-btn", "mcp-modal", "mcp-modal-close", "mcp-modal-done", "mcp-category-tabs", "mcp-presets-panel", "mcp-modal-servers", "mcp-modal-presets", "mcp-custom-form", "mcp-form-id", "mcp-form-name", "mcp-form-category", "mcp-form-command", "mcp-form-args", "mcp-form-desc", "mcp-form-env", "mcp-form-save", "mcp-form-reset", "mcp-form-status", "mcp-modal-status",
+  "open-routines-modal-btn", "routines-modal", "routines-modal-close", "routines-cards-list", "routines-modal-editor", "routines-modal-status", "routines-modal-open-file", "routines-modal-save",
+  "open-shortcuts-modal-btn", "shortcuts-modal", "shortcuts-modal-close", "shortcuts-modal-done", "shortcuts-list",
   "settings-toggle", "settings-close", "settings-panel", "api-key", "reveal-key",
   "save-key", "remove-key", "key-status", "live-voice", "microphone-select", "refresh-devices",
   "native-engine-status", "run-native-bench", "native-bench-result",
+  "connection-health-pill", "heard-line", "task-checklist",
   "memory-summary", "discover-local-llms", "local-llm-discovery",
   "planner-provider", "planner-fields", "planner-model", "planner-base-url", "planner-key-wrap", "planner-key", "remove-planner-key",
-  "save-preferences", "clear-memory", "preferences-status", "toast", "latency-hud"
+  "save-preferences", "clear-memory", "preferences-status", "toast", "latency-hud",
+  "execution-mode-select", "clear-annotations-btn", "annotations-pill-label",
+  "toggle-click-ripple", "toggle-action-label", "preview-cursor-btn", "settings-clear-annotations",
+  "voice-engine-select", "toggle-live-duplex", "toggle-local-vad-hold", "toggle-escalation",
+  "toggle-preemption", "toggle-roi-refine", "toggle-disable-reasoning", "toggle-streaming-actions", "preset-swooplet-btn",
+  "local-stt-engine", "local-stt-binary", "local-stt-model", "local-stt-endpoint", "detect-local-stt", "save-local-stt", "local-stt-status",
+  "mcp-refresh", "mcp-add-blender", "mcp-add-playwright", "mcp-servers-list",
+  "routines-editor", "routines-save", "routines-open-file", "routines-status",
+  "run-doctor-btn", "copy-doctor-btn", "copy-status-btn", "doctor-result",
+  "refresh-trajectory-btn", "clear-trajectory-btn", "trajectory-list",
+  "browser-bridge-status", "browser-bridge-token", "copy-browser-token", "open-extension-dir", "rotate-browser-token", "browser-bridge-path",
+  "toggle-privacy-shield", "toggle-draft-privacy", "privacy-blocked-apps", "save-privacy-shield",
+  "app-version-label", "check-update-btn", "install-update-btn", "open-release-btn", "update-status"
 ].map((id) => [id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()), document.getElementById(id)]));
 
 const voiceMeterBars = typeof document.querySelectorAll === "function"
@@ -71,21 +94,19 @@ function showToast(message) {
   state.toastTimer = setTimeout(() => { elements.toast.hidden = true; }, 4500);
 }
 
-// Notch tek yüzeydir: onay veya seçim açıkken bildirim bastırılır, aksi halde tek bildirim gösterilir.
+// Notch tek yüzeydir: kompakt modda ekranı kaplamaz; yalnızca üzerine gelince (peek) veya onay/seçimde açılır.
 function showNotchNotice(message) {
   const clean = String(message || "").trim();
   if (!clean || state.pendingApprovalId || state.pendingChoiceId) return;
-  if (state.windowMode === "peek") {
-    recordHoverStatus(clean);
+  recordHoverStatus(clean);
+  setCurrentActivity(clean.length > 72 ? `${clean.slice(0, 69).trimEnd()}…` : clean);
+  if (state.windowMode === "compact" || state.windowMode === "peek") {
     return;
   }
   elements.notchNoticeText.textContent = clean.length > 110 ? `${clean.slice(0, 107).trimEnd()}…` : clean;
   elements.notchNotice.hidden = false;
   clearTimeout(state.noticeTimer);
   state.noticeTimer = setTimeout(hideNotchNotice, 4200);
-  if (state.windowMode === "compact") {
-    void changeWindowMode("notice").catch(() => {});
-  }
 }
 
 function hideNotchNotice({ keepMode = false } = {}) {
@@ -101,6 +122,31 @@ function setCurrentActivity(text, sourceLabel) {
   }
   if (sourceLabel && elements.responseSourceLabel) {
     elements.responseSourceLabel.textContent = sourceLabel;
+  }
+}
+
+function setNotchEmblemState(visualState) {
+  if (elements.notchMark?.dataset) elements.notchMark.dataset.state = visualState;
+  if (elements.notchIndicator?.dataset) elements.notchIndicator.dataset.state = visualState;
+}
+
+function setActionStatus({ phase = "idle", label = "", text = "" } = {}) {
+  const safePhase = ["idle", "working", "done", "warn", "error"].includes(phase) ? phase : "idle";
+  if (typeof text === "string" && text.trim()) {
+    const clean = text.trim();
+    const short = clean.length > 86 ? `${clean.slice(0, 83).trimEnd()}…` : clean;
+    setCurrentActivity(short, label || undefined);
+  }
+  clearTimeout(state.notchEmblemTimer);
+  if (safePhase === "working") {
+    setNotchEmblemState("working");
+  } else if (safePhase === "done" || safePhase === "warn" || safePhase === "error") {
+    setNotchEmblemState(safePhase);
+    state.notchEmblemTimer = setTimeout(() => {
+      setNotchEmblemState(state.connection || "idle");
+    }, safePhase === "done" ? 2000 : 3200);
+  } else {
+    setNotchEmblemState(state.connection || "idle");
   }
 }
 
@@ -156,14 +202,19 @@ function setConnection(next, message = "") {
     : next === "renewing" || next === "reconnecting" ? "Bağlantı yenileniyor"
     : next === "stopping" ? "Görüşme kapatılıyor"
     : next === "error" ? "Bağlantı kurulamadı"
-    : "Mürşid hazır";
+    : "Pusula Dive hazır";
   elements.stageCaption.textContent = message || (
     connected
       ? "Sesli komut verebilir veya aşağıdan yazarak devam edebilirsin."
       : "Konuş ya da komut yaz."
   );
   if (connected) setCurrentActivity("Dinliyor · Komut bekleniyor", "Gemini Live");
-  else if (next === "idle") setCurrentActivity("Hazır", "Hazır");
+  else if (next === "idle") {
+    setCurrentActivity("Hazır", "Hazır");
+    setActionStatus({ phase: "idle", label: "Eylem", text: "Hazır · Komut verdiğinde yapacağım işlemi burada göreceksin." });
+  } else if (next === "error" && message) {
+    setActionStatus({ phase: "error", label: "Hata", text: message });
+  }
   elements.textInput.disabled = false;
   elements.sendText.disabled = false;
   if (message && next === "error") showToast(message);
@@ -190,9 +241,64 @@ function updatePrivacyState() {
   }
 }
 
+const EXECUTION_MODE_LABELS = Object.freeze({
+  auto: "Otomatik",
+  background: "Arka Plan",
+  drive: "Sürüş",
+  guide: "Kılavuz (Önizleme)"
+});
+
 function updateExecutionModeUI(mode) {
   state.executionMode = mode || "auto";
+  if (elements.executionModeSelect) {
+    elements.executionModeSelect.value = state.executionMode;
+  }
   updateComputerControlUI();
+}
+
+function updateAnnotationsCountUI(count) {
+  const n = Math.max(0, Number(count) || 0);
+  if (elements.clearAnnotationsBtn) {
+    elements.clearAnnotationsBtn.hidden = n === 0;
+  }
+  if (elements.annotationsPillLabel) {
+    elements.annotationsPillLabel.textContent = n > 0 ? `İşaretleri temizle (${n})` : "İşaretleri temizle";
+  }
+}
+
+function applyAppearancePrefsUI(prefs = {}) {
+  const uiTheme = prefs.uiTheme || "ice";
+  if (document.body?.dataset) document.body.dataset.uiTheme = uiTheme;
+  if (typeof document.querySelectorAll !== "function") return;
+  document.querySelectorAll("[data-ui-theme]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.uiTheme === uiTheme);
+  });
+  const notchPos = prefs.notchPosition || "top-center";
+  document.querySelectorAll("[data-notch-pos]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.notchPos === notchPos);
+  });
+  const cursorStyle = prefs.cursorStyle || "compass";
+  document.querySelectorAll("[data-cursor-style]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.cursorStyle === cursorStyle);
+  });
+  const cursorColor = prefs.cursorColor || "prussian";
+  document.querySelectorAll("[data-cursor-color]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.cursorColor === cursorColor);
+  });
+  const cursorSize = prefs.cursorSize || "medium";
+  document.querySelectorAll("[data-cursor-size]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.cursorSize === cursorSize);
+  });
+  const borderGlow = prefs.screenBorderGlow || "subtle";
+  document.querySelectorAll("[data-border-glow]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.borderGlow === borderGlow);
+  });
+  if (elements.toggleClickRipple && typeof prefs.showClickRipple === "boolean") {
+    elements.toggleClickRipple.checked = prefs.showClickRipple;
+  }
+  if (elements.toggleActionLabel && typeof prefs.showActionLabel === "boolean") {
+    elements.toggleActionLabel.checked = prefs.showActionLabel;
+  }
 }
 
 function showApprovalRequest(payload) {
@@ -241,7 +347,7 @@ function clearChoiceRequest() {
 
 function updateComputerControlUI() {
   const enabled = state.computerControlEnabled;
-  const modeLabel = "Otomatik";
+  const modeLabel = EXECUTION_MODE_LABELS[state.executionMode] || "Otomatik";
   elements.computerControlToggle.textContent = enabled
     ? "Bilgisayar kontrolünü kapat"
     : "Bilgisayar kontrolünü aç";
@@ -336,32 +442,106 @@ function updateScreenLookState(message) {
   updatePrivacyState();
 }
 
-function appendTranscript(role, text, { stream = false, finished = false } = {}) {
+function sanitizeAssistantDisplayText(text) {
+  if (typeof text !== "string") return "";
+  const cleaned = text
+    .replace(/```(?:json|tool_code|tool_outputs|python)?[\s\S]*?```/gi, " ")
+    .replace(/(?:^|\s)-[a-z0-9_-]+\s*\{[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*\{[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*\(\s*(?:[a-z_][a-z0-9_]*\s*=|['"{[\d-])[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)Eylem sonrası ekran\s*:?[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)\{?\s*"?output"?\s*:\s*\{[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)\{[\s\S]*(?:"?(?:executed|cursorFree|activeWindow|screenChanged|hwnd|patternUsed)"?\s*:|Eylem sonrası ekran)[\s\S]*$/i, " ")
+    .replace(/(?:^|\s)(?:tool_code|tool_outputs|call:[a-z0-9_.-]+)\b[\s\S]*$/i, " ")
+    .replace(/(?:^|[\s.!?]["'”’]?)\s*(?:The user (?:wants|asked|is asking|said|requested|confirmed|just)\b|The task is (?:complete|done|finished)\b|I (?:have|will|need to|should|am going to) (?:now |already )?(?:initiated?|completed?|clicked?|performed?|executed?|inform|tell|let|respond|confirm|answer|call|use|check|open|close|delete|search|download)\b|I(?:'ll| am) (?:clicking|opening|closing|typing|searching|checking|informing|going to)\b|Let me (?:check|click|open|close|inform|tell|respond|call|try|find|verify)\b|Tell me what\b|What would you like\b|Please tell me\b|Action (?:completed|succeeded|failed)\b|Looking at the (?:screen|screenshot|image)\b|Based on the (?:screen|screenshot|tool)\b|Now I will\b|Next,?\s*I (?:will|should|need to)\b)[\s\S]*$/i, (m) => {
+      const lead = m.match(/^[\s]*([.!?])/);
+      return lead ? lead[1] : " ";
+    })
+    .replace(/\s+/g, " ")
+    .replace(/\s+[-–—]\s*$/, "")
+    .trim();
+  if (/^(?:[,;:{}[\]()]+|[-–—]+|output:?|Eylem sonrası ekran:?)$/i.test(cleaned)) return "";
+  return cleaned;
+}
+
+function appendTranscript(role, text, { stream = false, finished = false, replace = false } = {}) {
   if (typeof text !== "string" || !text.trim()) return;
-  const fragment = text.trim();
+  const fragment = role === "assistant" ? sanitizeAssistantDisplayText(text) : text.trim();
+  if (!fragment) return;
+  if (role === "user") {
+    state.lastAssistantText = "";
+    state.lastAssistantAt = 0;
+    state.lastAssistantContentEl = undefined;
+  }
+  if (role === "assistant" && replace) {
+    const targetContent = (state.transcriptStream?.role === "assistant" ? state.transcriptStream.content : undefined) || state.lastAssistantContentEl;
+    if (targetContent) {
+      targetContent.textContent = fragment;
+      state.lastAssistantText = fragment;
+      state.lastAssistantAt = Date.now();
+      state.lastAssistantContentEl = targetContent;
+      recordHoverStatus(fragment);
+      if (finished) state.transcriptStream = undefined;
+      elements.transcriptList.scrollTop = elements.transcriptList.scrollHeight;
+      return;
+    }
+  }
   if (stream && state.transcriptStream?.role === role) {
     const content = state.transcriptStream.content;
     const previous = content.textContent;
-    content.textContent = fragment.startsWith(previous)
+    const merged = fragment.startsWith(previous)
       ? fragment
       : previous + (/^[.,!?;:…]/u.test(fragment) ? "" : " ") + fragment;
-    if (role === "assistant") recordHoverStatus(content.textContent);
-    if (finished) state.transcriptStream = undefined;
+    content.textContent = role === "assistant" ? (sanitizeAssistantDisplayText(merged) || previous) : merged;
+    if (role === "assistant") {
+      state.lastAssistantAt = Date.now();
+      state.lastAssistantContentEl = content;
+      recordHoverStatus(content.textContent);
+    }
+    if (finished && (role === "user" || replace)) state.transcriptStream = undefined;
     elements.transcriptList.scrollTop = elements.transcriptList.scrollHeight;
     return;
   }
-  if (role === "assistant") recordHoverStatus(fragment);
+  if (role === "assistant") {
+    const now = Date.now();
+    const normPrev = (state.lastAssistantText || "").toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}\s]/gu, "").trim();
+    const normNext = fragment.toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}\s]/gu, "").trim();
+    const isTailDup = normPrev && normNext && normNext.split(/\s+/).length <= 2 &&
+      (normPrev === normNext || normPrev.endsWith(` ${normNext}`));
+    if (isTailDup && now - (state.lastAssistantAt || 0) < 5000) {
+      return;
+    }
+    if (stream && state.lastAssistantContentEl && now - (state.lastAssistantAt || 0) < 2000) {
+      const prevText = state.lastAssistantContentEl.textContent || "";
+      const prevIncomplete = prevText.length > 0 && !/[.!?…]$/u.test(prevText);
+      const looksContinuation = /^[%\d\p{Ll},.;:!?…]/u.test(fragment);
+      if (prevIncomplete || looksContinuation) {
+        const merged = fragment.startsWith(prevText)
+          ? fragment
+          : prevText + (/^[.,!?;:…]/u.test(fragment) ? "" : " ") + fragment;
+        state.lastAssistantContentEl.textContent = sanitizeAssistantDisplayText(merged) || prevText;
+        state.lastAssistantAt = now;
+        recordHoverStatus(state.lastAssistantContentEl.textContent);
+        state.transcriptStream = !finished ? { role, content: state.lastAssistantContentEl } : undefined;
+        elements.transcriptList.scrollTop = elements.transcriptList.scrollHeight;
+        return;
+      }
+    }
+    state.lastAssistantAt = now;
+    recordHoverStatus(fragment);
+  }
   elements.emptyTranscript.hidden = true;
   const entry = document.createElement("div");
   entry.className = "transcript-entry";
   const label = document.createElement("span");
   label.className = `transcript-role${role === "assistant" ? " assistant" : ""}`;
-  label.textContent = role === "assistant" ? "Mürşid" : "Sen";
+  label.textContent = role === "assistant" ? "Pusula Dive" : "Sen";
   const content = document.createElement("span");
   content.className = "transcript-content";
   content.textContent = fragment;
   entry.append(label, content);
   elements.transcriptList.append(entry);
+  if (role === "assistant") state.lastAssistantContentEl = content;
   state.transcriptStream = stream && !finished ? { role, content } : undefined;
   elements.transcriptList.scrollTop = elements.transcriptList.scrollHeight;
 }
@@ -495,17 +675,41 @@ async function prepareMicrophone() {
     outputChannelCount: [1]
   });
   state.worklet.port.onmessage = ({ data }) => {
-    if (data.type === "pcm") {
-      if (state.connection === "connected" || state.connection === "renewing") {
-        api.sendAudio(encodePcm(data.samples));
-      }
-    } else if (data.type === "level" && voiceMeterBars.length > 0) {
+    if (data.type === "level" && voiceMeterBars.length > 0) {
       if (data.value > 0.02) state.micHeard = true;
       for (let index = 0; index < voiceMeterBars.length; index++) {
         const threshold = (index + 1) / voiceMeterBars.length;
         voiceMeterBars[index].style.height = data.value >= threshold ? `${5 + Math.round(data.value * 11)}px` : "4px";
         voiceMeterBars[index].style.opacity = data.value >= threshold ? "1" : ".35";
       }
+      return;
+    }
+    const now = Date.now();
+    const audioConnected = state.connection === "connected" || state.connection === "renewing";
+    if (!audioConnected) {
+      state.audioIoState = "idle";
+      return;
+    }
+    const inSpeech = now < (state.outputPlaybackEndAt || 0);
+    const inTailHold = !inSpeech && now < (state.outputPlaybackUntil || 0);
+    state.audioIoState = inSpeech ? "assistant_speaking" : inTailHold ? "post_speech_hold" : "listening";
+    const gated = inSpeech || inTailHold;
+    const bargeInThreshold = state.liveFullDuplex ? 0.14 : 0.28;
+
+    if (data.type === "pcm") {
+      let loudUser = false;
+      if (gated && data.samples && data.samples.length > 0) {
+        let sum = 0;
+        for (let index = 0; index < data.samples.length; index++) sum += data.samples[index] * data.samples[index];
+        loudUser = Math.sqrt(sum / data.samples.length) >= bargeInThreshold;
+        if (loudUser) state.audioIoState = "interrupted";
+      }
+      if (!gated || loudUser) {
+        api.sendAudio(encodePcm(data.samples));
+      }
+    } else if (data.type === "vad") {
+      const suppressVad = data.speaking && gated && (data.rms || 0) < bargeInThreshold;
+      if (!suppressVad) api.sendVad?.({ speaking: Boolean(data.speaking), rms: data.rms });
     }
   };
   state.source.connect(state.worklet);
@@ -555,6 +759,11 @@ async function stopAudioCapture() {
 }
 
 function stopOutputAudio() {
+  state.outputPlaybackEndAt = 0;
+  state.outputPlaybackUntil = 0;
+  if (state.audioIoState === "assistant_speaking" || state.audioIoState === "post_speech_hold") {
+    state.audioIoState = state.connection === "connected" || state.connection === "renewing" ? "interrupted" : "idle";
+  }
   if (state.playbackWorklet) {
     try { state.playbackWorklet.port.postMessage({ type: "clear" }); } catch {}
   }
@@ -567,21 +776,31 @@ function stopOutputAudio() {
 
 async function startConversation() {
   const status = await api.getStatus();
-  if (!status.hasApiKey) {
-    if (state.windowMode !== "expanded") await changeWindowMode("expanded");
-    elements.settingsPanel.hidden = false;
-    activateSettingsTab("engines");
-    elements.apiKey.focus();
-    showToast("Gemini Live görüşmesi için Ayarlar'dan Gemini API anahtarını gir.");
-    return;
-  }
-  if (!status.encryptionAvailable) {
-    throw new Error("Bu Windows oturumunda güvenli anahtar saklama kullanılamıyor.");
+  const isLocalVoice = (elements.voiceEngineSelect?.value || status.voiceEngine) === "local-stt-byom";
+  if (!isLocalVoice) {
+    if (!status.hasApiKey) {
+      if (state.windowMode !== "expanded") await changeWindowMode("expanded");
+      elements.settingsPanel.hidden = false;
+      activateSettingsTab("engines");
+      elements.apiKey.focus();
+      showToast("Gemini Live görüşmesi için Ayarlar'dan Gemini API anahtarını gir.");
+      return;
+    }
+    if (!status.encryptionAvailable) {
+      throw new Error("Bu Windows oturumunda güvenli anahtar saklama kullanılamıyor.");
+    }
   }
 
-  setConnection("connecting", "Mikrofon ve Gemini Live hazırlanıyor…");
+  setConnection("connecting", isLocalVoice ? "Yerel CUA oturumu hazırlanıyor…" : "Mikrofon ve Gemini Live hazırlanıyor…");
   try {
-    await Promise.all([prepareMicrophone(), api.startSession()]);
+    if (isLocalVoice) {
+      const sessionRes = await api.startSession();
+      if (sessionRes?.sttReady !== false) {
+        await prepareMicrophone().catch(() => {});
+      }
+    } else {
+      await Promise.all([prepareMicrophone(), api.startSession()]);
+    }
   } catch (error) {
     await Promise.allSettled([stopAudioCapture(), api.stopSession?.()]);
     setConnection("error", error.message);
@@ -615,15 +834,24 @@ function decodePcm16Base64(base64) {
 }
 
 function appendPcmOutput(base64) {
-  if (!state.voiceOutputEnabled || !state.audioContext || state.connection !== "connected") return;
+  if (!state.voiceOutputEnabled || !state.audioContext) return;
+  if (state.connection !== "connected" && state.connection !== "renewing") return;
+  const binary = atob(base64);
+  const frameCount = Math.floor(binary.length / 2);
+  if (frameCount > 0) {
+    const now = Date.now();
+    const chunkMs = Math.max(10, Math.round(frameCount / 24));
+    const tailHoldMs = state.liveFullDuplex ? 120 : 220;
+    state.outputPlaybackEndAt = Math.max(now, state.outputPlaybackEndAt || 0) + chunkMs;
+    state.outputPlaybackUntil = state.outputPlaybackEndAt + tailHoldMs;
+    state.audioIoState = "assistant_speaking";
+  }
   if (state.playbackWorklet) {
     const pcm = decodePcm16Base64(base64);
     if (pcm.length === 0) return;
     state.playbackWorklet.port.postMessage({ type: "pcm", buffer: pcm.buffer }, [pcm.buffer]);
     return;
   }
-  const binary = atob(base64);
-  const frameCount = Math.floor(binary.length / 2);
   const audioBuffer = state.audioContext.createBuffer(1, frameCount, 24000);
   const channel = audioBuffer.getChannelData(0);
   for (let index = 0; index < frameCount; index++) {
@@ -696,8 +924,15 @@ async function submitCommand(rawMessage) {
   elements.sendText.disabled = true;
   try {
     appendTranscript("user", message);
+    const shortReq = message.length > 72 ? `${message.slice(0, 69).trimEnd()}…` : message;
+    setActionStatus({
+      phase: "working",
+      label: "Anlaşıldı",
+      text: `İsteğini aldım: “${shortReq}”. Şimdi uygun işlemi başlatıyorum.`
+    });
     if (state.connection === "connected") {
-      setCurrentActivity("Gemini Live'a gönderildi…", "Gemini Live");
+      const isLocal = elements.voiceEngineSelect?.value === "local-stt-byom";
+      setCurrentActivity(isLocal ? "Yerel CUA'ya gönderildi…" : "Gemini Live'a gönderildi…", isLocal ? "Yerel CUA" : "Gemini Live");
       await api.sendText(message);
     } else {
       setCurrentActivity(`Çalıştırılıyor: ${message.slice(0, 48)}`, "Hızlı motor");
@@ -734,15 +969,26 @@ function activateSettingsTab(tabName) {
 }
 
 const PROVIDER_META = Object.freeze({
-  gemini: { name: "Google Gemini", live: true },
-  openai: { name: "OpenAI" },
-  anthropic: { name: "Claude" },
-  deepseek: { name: "DeepSeek" },
-  openrouter: { name: "OpenRouter" },
-  ollama: { name: "Ollama", local: true },
-  lmstudio: { name: "LM Studio", local: true },
-  llamacpp: { name: "llama.cpp", local: true },
-  custom: { name: "Özel API", local: true }
+  gemini: { name: "Google Gemini", group: "Bulut", live: true },
+  openai: { name: "OpenAI", group: "Bulut" },
+  anthropic: { name: "Claude (Anthropic)", group: "Bulut" },
+  deepseek: { name: "DeepSeek", group: "Bulut" },
+  openrouter: { name: "OpenRouter", group: "Bulut" },
+  groq: { name: "Groq", group: "Bulut" },
+  mistral: { name: "Mistral AI", group: "Bulut" },
+  xai: { name: "xAI (Grok)", group: "Bulut" },
+  cohere: { name: "Cohere", group: "Bulut" },
+  ollama: { name: "Ollama", group: "Yerel", local: true },
+  lmstudio: { name: "LM Studio", group: "Yerel", local: true },
+  llamacpp: { name: "llama.cpp", group: "Yerel", local: true },
+  jan: { name: "Jan", group: "Yerel", local: true },
+  vllm: { name: "vLLM", group: "Yerel", local: true },
+  together: { name: "Together AI", group: "Diğer" },
+  fireworks: { name: "Fireworks AI", group: "Diğer" },
+  perplexity: { name: "Perplexity", group: "Diğer" },
+  cerebras: { name: "Cerebras", group: "Diğer" },
+  github: { name: "GitHub Models", group: "Diğer" },
+  custom: { name: "Özel API", group: "Diğer", local: true }
 });
 
 function updateProviderMarks() {
@@ -764,7 +1010,10 @@ function updatePlannerFieldsVisibility() {
     elements.plannerModel.placeholder = preset.defaultModel ? `Model adı (${preset.defaultModel})` : "Model adı";
   }
   if (elements.plannerBaseUrl) {
-    elements.plannerBaseUrl.hidden = !(provider === "custom" || isLocal);
+    elements.plannerBaseUrl.hidden = provider === "none";
+    elements.plannerBaseUrl.placeholder = preset.baseUrl
+      ? `Adres (varsayılan: ${preset.baseUrl})`
+      : "Adres (https://…/v1/chat/completions)";
   }
   if (elements.plannerKeyWrap) {
     elements.plannerKeyWrap.hidden = provider === "none" || (isLocal && provider !== "custom");
@@ -778,18 +1027,31 @@ function openProviderModal(provider) {
   if (!meta || !elements.providerModal) return;
   state.modalProvider = provider;
   elements.providerModalTitle.textContent = meta.name;
+  if (elements.providerModalGroup) {
+    elements.providerModalGroup.textContent = meta.group || "Sağlayıcı";
+    elements.providerModalGroup.hidden = false;
+  }
   elements.providerModalIcon.src = `assets/providers/${provider}.svg`;
   elements.modalGemini.hidden = !meta.live;
   elements.modalPlanner.hidden = Boolean(meta.live);
   if (!meta.live) {
     elements.plannerProvider.value = provider;
+    const preset = state.providerPresets?.[provider] || {};
     if (provider !== state.savedPlannerProvider) {
       elements.plannerModel.value = "";
-      if (elements.plannerBaseUrl) elements.plannerBaseUrl.value = state.providerPresets?.[provider]?.baseUrl && meta.local && provider !== "custom"
-        ? state.providerPresets[provider].baseUrl
-        : "";
+      if (elements.plannerBaseUrl) {
+        elements.plannerBaseUrl.value = (preset.baseUrl && meta.local && provider !== "custom") ? preset.baseUrl : "";
+      }
     }
-    elements.localLlmDiscovery.textContent = "";
+    if (elements.providerModalHelp) {
+      elements.providerModalHelp.textContent = meta.local && provider !== "custom"
+        ? "Yerel sunucu çalışırken 'Yerel tara' ile modelleri otomatik algılayabilirsin."
+        : "Model adını ve API anahtarını gir; istersen uç nokta adresini de özelleştirebilirsin.";
+    }
+    if (elements.localLlmDiscovery) {
+      elements.localLlmDiscovery.textContent = "";
+      elements.localLlmDiscovery.dataset.error = "false";
+    }
   }
   elements.providerModal.hidden = false;
   updatePlannerFieldsVisibility();
@@ -824,6 +1086,28 @@ async function loadAdvancedPreferences() {
   if (typeof prefs.screenSourceId === "string") {
     state.savedScreenSourceId = prefs.screenSourceId;
     void api.selectScreen?.(prefs.screenSourceId).catch(() => {});
+  }
+  if (prefs.executionMode) updateExecutionModeUI(prefs.executionMode);
+  applyAppearancePrefsUI(prefs);
+  if (elements.voiceEngineSelect && prefs.voiceEngine) elements.voiceEngineSelect.value = prefs.voiceEngine;
+  state.liveFullDuplex = Boolean(prefs.liveFullDuplex);
+  if (elements.toggleLiveDuplex) elements.toggleLiveDuplex.checked = state.liveFullDuplex;
+  if (info.browserBridge) updateBrowserBridgeUI(info.browserBridge);
+  if (elements.toggleLocalVadHold) elements.toggleLocalVadHold.checked = prefs.localVadHoldEnabled !== false;
+  if (elements.toggleEscalation) elements.toggleEscalation.checked = prefs.escalationEnabled !== false;
+  if (elements.togglePreemption) elements.togglePreemption.checked = prefs.preemptionEnabled !== false;
+  if (elements.toggleRoiRefine) elements.toggleRoiRefine.checked = prefs.roiRefineEnabled !== false;
+  if (elements.toggleDisableReasoning) elements.toggleDisableReasoning.checked = prefs.disableReasoningFast !== false;
+  if (elements.toggleStreamingActions) elements.toggleStreamingActions.checked = Boolean(prefs.streamingActionsEnabled);
+  if (elements.toggleDraftPrivacy) elements.toggleDraftPrivacy.checked = prefs.draftPrivacySkipScreen !== false;
+  if (elements.localSttEngine && prefs.localSttEngine) elements.localSttEngine.value = prefs.localSttEngine;
+  if (elements.localSttBinary) elements.localSttBinary.value = prefs.localSttBinary || "";
+  if (elements.localSttModel) elements.localSttModel.value = prefs.localSttModel || "";
+  if (elements.localSttEndpoint) elements.localSttEndpoint.value = prefs.localSttEndpoint || "";
+  if (elements.togglePrivacyShield) elements.togglePrivacyShield.checked = prefs.privacyShieldEnabled !== false;
+  if (elements.privacyBlockedApps) {
+    elements.privacyBlockedApps.value = prefs.privacyBlockedApps || "";
+    renderBlockedAppsChips();
   }
   if (elements.removePlannerKey) elements.removePlannerKey.hidden = !info.hasPlannerKey;
   updatePlannerFieldsVisibility();
@@ -973,7 +1257,46 @@ elements.providerModal?.addEventListener("click", (event) => {
   if (event.target === elements.providerModal) closeProviderModal();
 });
 document.addEventListener?.("keydown", (event) => {
-  if (event.key === "Escape" && elements.providerModal && !elements.providerModal.hidden) closeProviderModal();
+  if (event.key !== "Escape") return;
+  if (elements.providerModal && !elements.providerModal.hidden) closeProviderModal();
+  else if (elements.blockedAppsModal && !elements.blockedAppsModal.hidden) elements.blockedAppsModal.hidden = true;
+  else if (elements.mcpModal && !elements.mcpModal.hidden) elements.mcpModal.hidden = true;
+  else if (elements.routinesModal && !elements.routinesModal.hidden) elements.routinesModal.hidden = true;
+  else if (elements.shortcutsModal && !elements.shortcutsModal.hidden) elements.shortcutsModal.hidden = true;
+});
+elements.revealPlannerKey?.addEventListener("click", () => {
+  if (!elements.plannerKey) return;
+  const reveal = elements.plannerKey.type === "password";
+  elements.plannerKey.type = reveal ? "text" : "password";
+  elements.revealPlannerKey.textContent = reveal ? "Gizle" : "Göster";
+});
+elements.testProviderBtn?.addEventListener("click", async () => {
+  if (!api.testProvider) return;
+  const provider = elements.plannerProvider?.value || state.modalProvider || "none";
+  elements.testProviderBtn.disabled = true;
+  if (elements.localLlmDiscovery) {
+    elements.localLlmDiscovery.textContent = "Bağlantı test ediliyor…";
+    elements.localLlmDiscovery.dataset.error = "false";
+  }
+  try {
+    const res = await api.testProvider({
+      provider,
+      model: elements.plannerModel?.value || "",
+      baseUrl: elements.plannerBaseUrl?.value || "",
+      apiKey: elements.plannerKey?.value || ""
+    });
+    if (elements.localLlmDiscovery) {
+      elements.localLlmDiscovery.textContent = `Bağlantı başarılı (${res.elapsedMs} ms · ${res.model}).`;
+      elements.localLlmDiscovery.dataset.error = "false";
+    }
+  } catch (error) {
+    if (elements.localLlmDiscovery) {
+      elements.localLlmDiscovery.textContent = `Test başarısız: ${error.message}`;
+      elements.localLlmDiscovery.dataset.error = "true";
+    }
+  } finally {
+    elements.testProviderBtn.disabled = false;
+  }
 });
 elements.useGeminiPlanner?.addEventListener("click", async () => {
   try {
@@ -1005,6 +1328,67 @@ elements.screenSelect?.addEventListener("change", () => {
   void api.savePreferences?.({ screenSourceId: state.savedScreenSourceId }).catch(() => {});
   void api.selectScreen?.(state.savedScreenSourceId).catch((error) => showToast(`Ekran seçilemedi: ${error.message}`));
 });
+
+elements.executionModeSelect?.addEventListener("change", () => {
+  const mode = elements.executionModeSelect.value;
+  void api.setExecutionMode?.(mode)
+    .then(() => {
+      updateExecutionModeUI(mode);
+      showToast(`Çalışma modu: ${EXECUTION_MODE_LABELS[mode] || mode}`);
+    })
+    .catch((error) => showToast(error.message || "Çalışma modu değiştirilemedi."));
+});
+
+function saveAppearancePatch(patch, toastMsg) {
+  void api.savePreferences?.(patch)
+    .then((saved) => {
+      if (saved?.preferences) applyAppearancePrefsUI(saved.preferences);
+      if (toastMsg) showToast(toastMsg);
+    })
+    .catch((error) => showToast(error.message || "Görünüm ayarı kaydedilemedi."));
+}
+
+if (typeof document.querySelectorAll === "function") {
+  document.querySelectorAll("[data-ui-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const uiTheme = btn.dataset.uiTheme;
+      if (document.body?.dataset) document.body.dataset.uiTheme = uiTheme;
+      saveAppearancePatch({ uiTheme });
+    });
+  });
+  document.querySelectorAll("[data-notch-pos]").forEach((btn) => {
+    btn.addEventListener("click", () => saveAppearancePatch({ notchPosition: btn.dataset.notchPos }));
+  });
+  document.querySelectorAll("[data-cursor-style]").forEach((btn) => {
+    btn.addEventListener("click", () => saveAppearancePatch({ cursorStyle: btn.dataset.cursorStyle }));
+  });
+  document.querySelectorAll("[data-cursor-color]").forEach((btn) => {
+    btn.addEventListener("click", () => saveAppearancePatch({ cursorColor: btn.dataset.cursorColor }));
+  });
+  document.querySelectorAll("[data-cursor-size]").forEach((btn) => {
+    btn.addEventListener("click", () => saveAppearancePatch({ cursorSize: btn.dataset.cursorSize }));
+  });
+  document.querySelectorAll("[data-border-glow]").forEach((btn) => {
+    btn.addEventListener("click", () => saveAppearancePatch({ screenBorderGlow: btn.dataset.borderGlow }));
+  });
+}
+
+elements.toggleClickRipple?.addEventListener("change", () => {
+  saveAppearancePatch({ showClickRipple: Boolean(elements.toggleClickRipple.checked) });
+});
+elements.toggleActionLabel?.addEventListener("change", () => {
+  saveAppearancePatch({ showActionLabel: Boolean(elements.toggleActionLabel.checked) });
+});
+elements.previewCursorBtn?.addEventListener("click", () => {
+  void api.previewCursor?.().catch((error) => showToast(error.message || "Önizleme gösterilemedi."));
+});
+const handleClearAnnotations = () => {
+  void api.clearAnnotations?.()
+    .then((res) => showToast(res?.clearedCount ? `${res.clearedCount} ekran işareti temizlendi.` : "Ekranda temizlenecek işaret yok."))
+    .catch((error) => showToast(error.message || "İşaretler temizlenemedi."));
+};
+elements.clearAnnotationsBtn?.addEventListener("click", handleClearAnnotations);
+elements.settingsClearAnnotations?.addEventListener("click", handleClearAnnotations);
 
 elements.removePlannerKey?.addEventListener("click", async () => {
   try {
@@ -1051,6 +1435,17 @@ elements.runNativeBench?.addEventListener("click", async () => {
   }
 });
 
+elements.notchStrip?.addEventListener("mousemove", (event) => {
+  if (!elements.notchMark?.style || typeof elements.notchMark.getBoundingClientRect !== "function") return;
+  const rect = elements.notchMark.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const deg = Math.round((Math.atan2(event.clientY - cy, event.clientX - cx) * 180) / Math.PI + 90);
+  elements.notchMark.style.setProperty("--needle-angle", `${deg}deg`);
+});
+elements.notchStrip?.addEventListener("mouseleave", () => {
+  elements.notchMark?.style?.setProperty?.("--needle-angle", "0deg");
+});
 elements.settingsClose.addEventListener("click", () => { elements.settingsPanel.hidden = true; });
 elements.streamTabTranscript?.addEventListener("click", () => activateStreamTab("transcript"));
 elements.streamTabActivity?.addEventListener("click", () => activateStreamTab("activity"));
@@ -1160,6 +1555,7 @@ elements.clearTranscript.addEventListener("click", () => {
   elements.transcriptList.querySelectorAll?.(".transcript-entry").forEach((entry) => entry.remove());
   elements.emptyTranscript.hidden = false;
   state.transcriptStream = undefined;
+  state.lastAssistantContentEl = undefined;
 });
 
 /* Main Process Event Subscriptions */
@@ -1175,15 +1571,15 @@ api.onUserTranscript(({ text, finished }) => {
   }
   if (finished) state.transcriptStream = undefined;
 });
-api.onAssistantTranscript(({ text, finished }) => {
+api.onAssistantTranscript(({ text, finished, replace }) => {
   if (text) {
-    appendTranscript("assistant", text, { stream: true, finished });
+    appendTranscript("assistant", text, { stream: true, finished, replace: replace === true });
     state.lastAssistantText = state.transcriptStream?.role === "assistant"
       ? state.transcriptStream.content.textContent
-      : elements.assistantResponseText.textContent;
+      : (replace ? sanitizeAssistantDisplayText(text) : elements.assistantResponseText.textContent);
     recordHoverStatus(state.lastAssistantText);
   }
-  if (finished) state.transcriptStream = undefined;
+  if (finished && replace) state.transcriptStream = undefined;
 });
 api.onTranscriptTurnComplete(() => {
   if (state.transcriptStream?.role === "assistant") {
@@ -1201,6 +1597,52 @@ api.onAudio(({ data }) => {
 api.onAudioInterrupt(() => stopOutputAudio());
 api.onNotice(({ message }) => showToast(message));
 api.onToggleSession?.(() => elements.sessionToggle.click());
+api.onVoiceHeard?.(({ text, engine, elapsedMs, at }) => {
+  if (!elements.heardLine) return;
+  if (!text) {
+    elements.heardLine.hidden = true;
+    return;
+  }
+  const timeStr = at ? new Date(at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+  const meta = [engine, elapsedMs ? `${elapsedMs}ms` : "", timeStr].filter(Boolean).join(" · ");
+  elements.heardLine.textContent = `Duyulan: “${text}”${meta ? ` (${meta})` : ""}`;
+  elements.heardLine.hidden = false;
+});
+api.onTaskSteps?.(({ items }) => {
+  if (!elements.taskChecklist) return;
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) {
+    elements.taskChecklist.hidden = true;
+    elements.taskChecklist.innerHTML = "";
+    return;
+  }
+  elements.taskChecklist.innerHTML = "";
+  for (const item of list) {
+    const li = document.createElement("li");
+    li.dataset.status = item.status || "running";
+    const mark = item.status === "done" ? "✓" : item.status === "failed" ? "✕" : item.status === "warn" ? "!" : item.status === "cancelled" ? "−" : "…";
+    li.textContent = `${mark} ${item.label || `Adım ${item.step}`}`;
+    elements.taskChecklist.appendChild(li);
+  }
+  elements.taskChecklist.hidden = false;
+});
+api.onConnectionHealth?.((snap) => {
+  if (!elements.connectionHealthPill) return;
+  if (!snap || snap.state === "connected") {
+    elements.connectionHealthPill.hidden = true;
+    return;
+  }
+  const secs = Math.max(1, Math.round((snap.elapsedMs || 0) / 1000));
+  if (snap.state === "slow") {
+    elements.connectionHealthPill.textContent = `Bağlantı yavaş (${secs} sn)${snap.label ? ` · ${snap.label}` : ""}`;
+  } else if (snap.state === "reconnecting") {
+    elements.connectionHealthPill.textContent = `Yeniden bağlanıyor (#${snap.reconnectAttempt || 1})…`;
+  } else {
+    elements.connectionHealthPill.textContent = snap.offlineReason || "Bağlantı koptu.";
+  }
+  elements.connectionHealthPill.dataset.state = snap.state;
+  elements.connectionHealthPill.hidden = false;
+});
 api.onComputerControlState(({ enabled }) => {
   state.computerControlEnabled = enabled === true;
   updateComputerControlUI();
@@ -1216,15 +1658,29 @@ api.onApprovalClear?.((payload) => {
 });
 api.onChoiceRequest?.((payload) => showChoiceRequest(payload));
 api.onChoiceClear?.(() => clearChoiceRequest());
+api.onActionStatus?.((payload) => {
+  if (payload && typeof payload === "object") {
+    setActionStatus(payload);
+  }
+});
 api.onActivityLog?.((entry) => {
   if (entry?.summary) {
     const prefix = entry.kind === "cursor_free" ? "Arka Plan"
       : entry.kind === "guide" ? "Kılavuz"
       : entry.kind === "blocked" ? "Engel"
       : entry.kind === "denied" ? "İptal"
+      : entry.kind === "escalation" ? "Yükseltme"
+      : entry.kind === "fast_path" ? "Hızlı Yol"
+      : entry.kind === "stt" ? "Yerel STT"
+      : entry.kind === "byom_cua" ? "BYOM CUA"
       : entry.kind === "error" ? "Uyarı"
       : "Eylem";
     setCurrentActivity(`${prefix}: ${entry.summary}`, prefix);
+    setActionStatus({
+      phase: entry.kind === "error" || entry.kind === "blocked" ? "error" : entry.ok === false ? "warn" : "done",
+      label: prefix,
+      text: `${prefix}: ${entry.summary}`
+    });
     appendActivityLog(entry, prefix);
     if (state.transcriptStream?.role !== "assistant") {
       elements.assistantResponseText.textContent = `${prefix}: ${entry.summary}`;
@@ -1245,6 +1701,7 @@ api.onComputerActionResult(({ success, message }) => {
 });
 api.onWindowMode(updateWindowMode);
 api.onMetrics?.((metrics) => updateLatencyHUD(metrics));
+api.onAnnotationsCount?.(({ count }) => updateAnnotationsCountUI(count));
 navigator.mediaDevices?.addEventListener?.("devicechange", () => {
   void refreshMicrophones().catch((error) => showToast(error.message));
 });
@@ -1262,6 +1719,8 @@ void api.getStatus().then((status) => {
   if (typeof status.computerControlEnabled === "boolean") state.computerControlEnabled = status.computerControlEnabled;
   if (typeof status.screenFeedActive === "boolean") state.screenFeedActive = status.screenFeedActive;
   if (status.executionMode) updateExecutionModeUI(status.executionMode);
+  if (typeof status.annotationsCount === "number") updateAnnotationsCountUI(status.annotationsCount);
+  if (status.appVersion && elements.appVersionLabel) elements.appVersionLabel.textContent = `v${status.appVersion}`;
   if (status.connectionState && status.connectionState !== "idle") setConnection(status.connectionState);
   elements.nativeEngineStatus.textContent = status.nativeEngineAvailable
     ? "Yerel motor hazır · DXGI ekran kopyası, önbellekli UIA, Çift Esc"
@@ -1272,3 +1731,985 @@ void api.getStatus().then((status) => {
   }
   return loadAdvancedPreferences().catch(() => {});
 }).catch((error) => showToast(`Uygulama başlatılamadı: ${error.message}`));
+
+/* New Features UI Bindings (Privacy Shield, Voice Engine, Full-Duplex, VAD, Escalation, MCP Client, Routines, Doctor) */
+let cachedMcpServers = [];
+let cachedMcpPresets = [];
+let lastDoctorFormatted = "";
+
+async function refreshMcpServersUI() {
+  if (!elements.mcpServersList || !api.listMcpServers) return;
+  try {
+    const data = await api.listMcpServers();
+    cachedMcpServers = Array.isArray(data?.servers) ? data.servers : [];
+    cachedMcpPresets = Array.isArray(data?.presets) ? data.presets : [];
+    if (cachedMcpServers.length === 0) {
+      elements.mcpServersList.textContent = "Henüz harici MCP sunucusu eklenmedi.";
+      return;
+    }
+    elements.mcpServersList.innerHTML = "";
+    for (const srv of cachedMcpServers) {
+      const row = document.createElement("div");
+      row.className = "field-row";
+      row.style.marginTop = "6px";
+      const label = document.createElement("span");
+      label.textContent = `${srv.name} (${srv.connected ? `${srv.toolCount} araç · bağlı` : "kapalı"})`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "text-button compact-btn";
+      btn.textContent = srv.connected ? "Kes" : "Bağlan";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          if (srv.connected) await api.disconnectMcpServer(srv.id);
+          else await api.connectMcpServer(srv.id);
+          await refreshMcpServersUI();
+        } catch (err) {
+          showToast(`MCP hatası: ${err.message}`);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      row.append(label, btn);
+      elements.mcpServersList.append(row);
+    }
+  } catch {}
+}
+
+async function addMcpPreset(presetId) {
+  if (!api.saveMcpServers) return;
+  const preset = cachedMcpPresets.find((p) => p.id === presetId);
+  if (!preset) return;
+  if (cachedMcpServers.some((s) => s.id === preset.id)) {
+    showToast(`${preset.name} zaten ekli.`);
+    return;
+  }
+  const next = [...cachedMcpServers, { id: preset.id, name: preset.name, command: preset.command, args: preset.args, enabled: true }];
+  await api.saveMcpServers(next);
+  await refreshMcpServersUI();
+  showToast(`${preset.name} eklendi. Bağlan düğmesiyle başlatabilirsin.`);
+}
+
+async function refreshRoutinesUI() {
+  if (!elements.routinesEditor || !api.getRoutines) return;
+  try {
+    const data = await api.getRoutines();
+    elements.routinesEditor.value = data?.markdown || "";
+    if (elements.routinesStatus) {
+      elements.routinesStatus.textContent = `${data?.routines?.length ?? 0} aktif rutin yüklü.`;
+    }
+  } catch {}
+}
+
+elements.voiceEngineSelect?.addEventListener("change", () => {
+  void api.savePreferences?.({ voiceEngine: elements.voiceEngineSelect.value })
+    .then(() => showToast(`Ses motoru: ${elements.voiceEngineSelect.value === "local-stt-byom" ? "Yerel STT + BYOM" : "Gemini Live"}`))
+    .catch((e) => showToast(e.message));
+});
+elements.toggleLiveDuplex?.addEventListener("change", () => {
+  state.liveFullDuplex = Boolean(elements.toggleLiveDuplex.checked);
+  void api.savePreferences?.({ liveFullDuplex: elements.toggleLiveDuplex.checked })
+    .then(() => showToast(elements.toggleLiveDuplex.checked ? "Full-Duplex canlı ses açıldı (yeni oturumda geçerli)." : "Standart canlı sese dönüldü."))
+    .catch((e) => showToast(e.message));
+});
+elements.toggleLocalVadHold?.addEventListener("change", () => {
+  void api.savePreferences?.({ localVadHoldEnabled: elements.toggleLocalVadHold.checked }).catch((e) => showToast(e.message));
+});
+elements.toggleEscalation?.addEventListener("change", () => {
+  void api.savePreferences?.({ escalationEnabled: elements.toggleEscalation.checked }).catch((e) => showToast(e.message));
+});
+elements.togglePreemption?.addEventListener("change", () => {
+  void api.savePreferences?.({ preemptionEnabled: elements.togglePreemption.checked }).catch((e) => showToast(e.message));
+});
+elements.toggleRoiRefine?.addEventListener("change", () => {
+  void api.savePreferences?.({ roiRefineEnabled: elements.toggleRoiRefine.checked }).catch((e) => showToast(e.message));
+});
+elements.toggleDisableReasoning?.addEventListener("change", () => {
+  void api.savePreferences?.({ disableReasoningFast: elements.toggleDisableReasoning.checked }).catch((e) => showToast(e.message));
+});
+elements.toggleStreamingActions?.addEventListener("change", () => {
+  void api.savePreferences?.({ streamingActionsEnabled: elements.toggleStreamingActions.checked })
+    .then(() => showToast(elements.toggleStreamingActions.checked ? "Akan eylem ayrıştırma açıldı." : "Standart eylem ayrıştırmaya dönüldü."))
+    .catch((e) => showToast(e.message));
+});
+elements.toggleDraftPrivacy?.addEventListener("change", () => {
+  void api.savePreferences?.({ draftPrivacySkipScreen: elements.toggleDraftPrivacy.checked }).catch((e) => showToast(e.message));
+});
+elements.presetSwoopletBtn?.addEventListener("click", async () => {
+  try {
+    const patch = {
+      plannerProvider: "llamacpp",
+      plannerBaseUrl: "http://127.0.0.1:8080/v1/chat/completions",
+      plannerModel: "Swooplet-Omni-2B",
+      voiceEngine: "local-stt-byom"
+    };
+    await api.savePreferences?.(patch);
+    if (elements.plannerProvider) elements.plannerProvider.value = "llamacpp";
+    if (elements.plannerBaseUrl) elements.plannerBaseUrl.value = patch.plannerBaseUrl;
+    if (elements.plannerModel) elements.plannerModel.value = patch.plannerModel;
+    if (elements.voiceEngineSelect) elements.voiceEngineSelect.value = patch.voiceEngine;
+    state.savedPlannerProvider = "llamacpp";
+    updatePlannerFieldsVisibility();
+    updateProviderMarks();
+    showToast("Swooplet-Omni-2B (llama.cpp :8080) ön-ayarı uygulandı.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+async function refreshTrajectoryUI() {
+  if (!api.getTrajectory || !elements.trajectoryList) return;
+  try {
+    const res = await api.getTrajectory(25);
+    const list = Array.isArray(res?.entries) ? res.entries : [];
+    if (list.length === 0) {
+      elements.trajectoryList.textContent = "Henüz kayıtlı adım yok.";
+    } else {
+      elements.trajectoryList.textContent = list.map((e) => {
+        const tag = !e.ok ? "HATA" : (!e.verified ? "UYARI" : "OK");
+        const modelInfo = e.provider ? ` [${e.provider}${e.model ? `/${e.model}` : ""}]` : "";
+        return `[${tag}] ${e.elapsedMs}ms · ${e.tool || e.source}${modelInfo} — ${e.summary}`;
+      }).join("\n");
+    }
+    elements.trajectoryList.hidden = false;
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+elements.refreshTrajectoryBtn?.addEventListener("click", () => void refreshTrajectoryUI());
+elements.clearTrajectoryBtn?.addEventListener("click", async () => {
+  try {
+    await api.clearTrajectory?.();
+    if (elements.trajectoryList) {
+      elements.trajectoryList.textContent = "Adım günlüğü temizlendi.";
+      elements.trajectoryList.hidden = false;
+    }
+    showToast("Adım günlüğü temizlendi.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.copyStatusBtn?.addEventListener("click", async () => {
+  try {
+    await api.copyStatusReport?.();
+    showToast("Anahtarsız durum raporu panoya kopyalandı.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.localSttEngine?.addEventListener("change", () => {
+  void api.savePreferences?.({
+    localSttEngine: elements.localSttEngine?.value || "auto",
+    localSttBinary: elements.localSttBinary?.value || "",
+    localSttModel: elements.localSttModel?.value || "",
+    localSttEndpoint: elements.localSttEndpoint?.value || ""
+  }).then(() => showToast(`Yerel STT motoru: ${elements.localSttEngine.value}`)).catch((e) => showToast(e.message));
+});
+elements.saveLocalStt?.addEventListener("click", () => {
+  void api.savePreferences?.({
+    localSttEngine: elements.localSttEngine?.value || "auto",
+    localSttBinary: elements.localSttBinary?.value || "",
+    localSttModel: elements.localSttModel?.value || "",
+    localSttEndpoint: elements.localSttEndpoint?.value || ""
+  }).then(() => showToast("Yerel STT ayarları kaydedildi.")).catch((e) => showToast(e.message));
+});
+elements.detectLocalStt?.addEventListener("click", async () => {
+  if (!api.detectLocalStt) return;
+  try {
+    const res = await api.detectLocalStt();
+    const list = Array.isArray(res?.backends) ? res.backends : [];
+    if (elements.localSttStatus) {
+      elements.localSttStatus.textContent = list.length > 0
+        ? list.map((b) => `${b.engine} (${b.available && b.ready !== false ? "hazır" : "eksik"}): ${b.detail}`).join(" · ")
+        : "Yerel STT motoru bulunamadı.";
+    }
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.savePrivacyShield?.addEventListener("click", () => {
+  void api.savePreferences?.({
+    privacyShieldEnabled: elements.togglePrivacyShield?.checked !== false,
+    privacyBlockedApps: elements.privacyBlockedApps?.value || ""
+  }).then(() => showToast("Görsel gizlilik kalkanı güncellendi.")).catch((e) => showToast(e.message));
+});
+elements.togglePrivacyShield?.addEventListener("change", () => {
+  void api.savePreferences?.({ privacyShieldEnabled: elements.togglePrivacyShield.checked }).catch((e) => showToast(e.message));
+});
+elements.mcpRefresh?.addEventListener("click", () => void refreshMcpServersUI());
+elements.mcpAddBlender?.addEventListener("click", () => void addMcpPreset("blender").catch((e) => showToast(e.message)));
+elements.mcpAddPlaywright?.addEventListener("click", () => void addMcpPreset("playwright").catch((e) => showToast(e.message)));
+elements.routinesSave?.addEventListener("click", async () => {
+  if (!api.saveRoutines || !elements.routinesEditor) return;
+  try {
+    const saved = await api.saveRoutines(elements.routinesEditor.value);
+    if (elements.routinesStatus) elements.routinesStatus.textContent = `${saved?.routines?.length ?? 0} aktif rutin kaydedildi.`;
+    showToast("Rutinler kaydedildi.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.routinesOpenFile?.addEventListener("click", () => {
+  void api.openRoutinesFile?.().catch((e) => showToast(e.message));
+});
+elements.runDoctorBtn?.addEventListener("click", async () => {
+  if (!api.runDoctor || !elements.doctorResult) return;
+  elements.runDoctorBtn.disabled = true;
+  elements.doctorResult.hidden = false;
+  elements.doctorResult.textContent = "Pusula Dive Doctor tanılama çalışıyor…";
+  try {
+    const report = await api.runDoctor();
+    lastDoctorFormatted = report.formatted || "";
+    elements.doctorResult.textContent = lastDoctorFormatted;
+    if (elements.copyDoctorBtn) elements.copyDoctorBtn.hidden = !lastDoctorFormatted;
+  } catch (e) {
+    elements.doctorResult.textContent = `Tanı hatası: ${e.message}`;
+  } finally {
+    elements.runDoctorBtn.disabled = false;
+  }
+});
+elements.copyDoctorBtn?.addEventListener("click", async () => {
+  if (!lastDoctorFormatted) return;
+  try {
+    await navigator.clipboard.writeText(lastDoctorFormatted);
+    showToast("Anahtarsız tanı raporu panoya kopyalandı.");
+  } catch {
+    showToast("Pano erişimi başarısız.");
+  }
+});
+
+function updateBrowserBridgeUI(info) {
+  if (!info || typeof info !== "object") return;
+  if (typeof info.token === "string" && info.token) {
+    state.browserBridgeToken = info.token;
+    if (elements.browserBridgeToken) elements.browserBridgeToken.value = info.token;
+  }
+  if (elements.browserBridgeStatus) {
+    const portLabel = info.port ? ` (port ${info.port})` : "";
+    elements.browserBridgeStatus.textContent = info.connected
+      ? `Bağlı${portLabel}${info.extensionVersion ? ` · v${info.extensionVersion}` : ""}`
+      : `Bağlı değil${portLabel}`;
+    elements.browserBridgeStatus.dataset.error = info.connected ? "false" : "true";
+  }
+  if (elements.browserBridgePath && typeof info.extensionPath === "string" && info.extensionPath) {
+    elements.browserBridgePath.textContent = `Eklenti klasörü: ${info.extensionPath}`;
+  }
+}
+
+elements.copyBrowserToken?.addEventListener("click", async () => {
+  const token = elements.browserBridgeToken?.value || state.browserBridgeToken;
+  if (!token) return;
+  try {
+    await navigator.clipboard.writeText(token);
+    showToast("Tarayıcı köprü jetonu panoya kopyalandı.");
+  } catch {
+    showToast("Pano erişimi başarısız.");
+  }
+});
+elements.openExtensionDir?.addEventListener("click", () => {
+  void api.openExtensionFolder?.().catch((e) => showToast(e.message));
+});
+elements.rotateBrowserToken?.addEventListener("click", async () => {
+  if (!api.rotateBrowserToken) return;
+  try {
+    const next = await api.rotateBrowserToken();
+    updateBrowserBridgeUI(next);
+    showToast("Yeni köprü jetonu üretildi; eklenti ayarlarına yapıştır.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+api.onBrowserBridgeStatus?.((status) => updateBrowserBridgeUI(status));
+
+function updateUpdaterUI(info) {
+  if (!info || typeof info !== "object") return;
+  if (info.currentVersion && elements.appVersionLabel) {
+    elements.appVersionLabel.textContent = `v${info.currentVersion}`;
+  }
+  if (elements.updateStatus) {
+    elements.updateStatus.textContent = info.message || "";
+    elements.updateStatus.dataset.error = info.status === "error" ? "true" : "false";
+  }
+  const hasUpdate = info.status === "available";
+  const isBusy = info.status === "checking" || info.status === "downloading";
+  if (elements.homeUpdateBtn) {
+    elements.homeUpdateBtn.classList.toggle("has-update", hasUpdate);
+    elements.homeUpdateBtn.title = hasUpdate
+      ? `Yeni güncelleme var: v${info.latestVersion || ""}`
+      : `Güncellemeleri denetle${info.currentVersion ? ` (v${info.currentVersion})` : ""}`;
+  }
+  if (elements.homeUpdateDot) elements.homeUpdateDot.hidden = !hasUpdate;
+  if (elements.homeUpdateLabel) {
+    elements.homeUpdateLabel.textContent = hasUpdate ? `v${info.latestVersion || "Yeni"}` : "Güncelle";
+  }
+  if (elements.checkUpdateBtn) elements.checkUpdateBtn.disabled = isBusy;
+  if (elements.installUpdateBtn) {
+    elements.installUpdateBtn.hidden = !hasUpdate && info.status !== "downloading";
+    elements.installUpdateBtn.disabled = isBusy;
+    elements.installUpdateBtn.textContent = info.status === "downloading"
+      ? `İndiriliyor…${info.percent ? ` %${info.percent}` : ""}`
+      : (info.latestVersion ? `v${info.latestVersion}'e güncelle` : "Güncelle");
+  }
+  if (elements.openReleaseBtn) {
+    elements.openReleaseBtn.hidden = !info.releaseUrl;
+  }
+}
+
+elements.homeUpdateBtn?.addEventListener("click", async () => {
+  cancelNotchTimers();
+  if (state.windowMode !== "expanded") {
+    try { await changeWindowMode("expanded"); } catch (error) {
+      showToast(`Ayarlar açılamadı: ${error.message}`);
+      return;
+    }
+  }
+  elements.settingsPanel.hidden = false;
+  activateSettingsTab("privacy");
+  void loadAdvancedPreferences().catch(() => {});
+  requestAnimationFrame?.(() => {
+    const card = elements.updateSettingsCard;
+    if (!card) return;
+    card.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    card.classList.remove("is-highlighted");
+    void card.offsetWidth;
+    card.classList.add("is-highlighted");
+  });
+});
+
+/* Engellenen Uygulamalar Çipleri ve Seçici Modalı */
+const SUGGESTED_PRIVATE_APPS = [
+  "1password", "bitwarden", "keepass", "keepassxc", "authy", "dashlane", "lastpass", "enpass"
+];
+let blockedAppsModalSelection = new Set();
+let cachedSystemApps = { running: [], installed: [] };
+
+function parseBlockedAppsList(raw) {
+  return [...new Set(
+    String(raw || "")
+      .split(/[,;\n]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  )];
+}
+
+function renderBlockedAppsChips() {
+  if (!elements.blockedAppsChips) return;
+  const list = parseBlockedAppsList(elements.privacyBlockedApps?.value || "");
+  elements.blockedAppsChips.innerHTML = "";
+  if (list.length === 0) {
+    const hint = document.createElement("span");
+    hint.className = "field-help";
+    hint.textContent = "Engellenen uygulama yok. Aşağıdan bilgisayardaki uygulamalardan seçebilirsin.";
+    elements.blockedAppsChips.append(hint);
+    return;
+  }
+  for (const name of list) {
+    const chip = document.createElement("span");
+    chip.className = "app-chip";
+    const text = document.createElement("span");
+    text.textContent = name;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.setAttribute("aria-label", `${name} uygulamasını kaldır`);
+    rm.textContent = "×";
+    rm.addEventListener("click", () => {
+      const next = list.filter((item) => item !== name).join(",");
+      if (elements.privacyBlockedApps) elements.privacyBlockedApps.value = next;
+      renderBlockedAppsChips();
+      void api.savePreferences?.({
+        privacyShieldEnabled: elements.togglePrivacyShield?.checked !== false,
+        privacyBlockedApps: next
+      }).then(() => showToast(`${name} engellenen listeden çıkarıldı.`)).catch((e) => showToast(e.message));
+    });
+    chip.append(text, rm);
+    elements.blockedAppsChips.append(chip);
+  }
+}
+
+function updateBlockedSelectedCount() {
+  if (elements.blockedAppsSelectedCount) {
+    elements.blockedAppsSelectedCount.textContent = `${blockedAppsModalSelection.size} seçili`;
+  }
+}
+
+function renderBlockedAppsPickerList() {
+  if (!elements.blockedAppsPickerList) return;
+  const query = String(elements.blockedAppsSearch?.value || "").trim().toLowerCase();
+  const matches = (s) => !query || String(s || "").toLowerCase().includes(query);
+  const container = elements.blockedAppsPickerList;
+  container.innerHTML = "";
+
+  const appendGroup = (title, items) => {
+    const visible = items.filter((item) => matches(item.value) || matches(item.name) || matches(item.sub));
+    if (visible.length === 0) return;
+    const heading = document.createElement("div");
+    heading.className = "picker-group-title";
+    heading.textContent = title;
+    container.append(heading);
+    for (const item of visible) {
+      const row = document.createElement("label");
+      row.className = "picker-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = blockedAppsModalSelection.has(item.value);
+      cb.addEventListener("change", () => {
+        if (cb.checked) blockedAppsModalSelection.add(item.value);
+        else blockedAppsModalSelection.delete(item.value);
+        updateBlockedSelectedCount();
+      });
+      const meta = document.createElement("span");
+      meta.className = "picker-row-meta";
+      const nm = document.createElement("span");
+      nm.className = "picker-row-name";
+      nm.textContent = item.name;
+      const sub = document.createElement("span");
+      sub.className = "picker-row-sub";
+      sub.textContent = item.sub || item.value;
+      meta.append(nm, sub);
+      row.append(cb, meta);
+      container.append(row);
+    }
+  };
+
+  appendGroup("Seçili / Önerilen parola uygulamaları", [...new Set([...blockedAppsModalSelection, ...SUGGESTED_PRIVATE_APPS])].map((val) => ({
+    value: val,
+    name: val,
+    sub: SUGGESTED_PRIVATE_APPS.includes(val) ? "Önerilen özel uygulama" : "Özel eklenen"
+  })));
+  appendGroup("Açık pencereler (işlem adı)", (cachedSystemApps.running || []).map((w) => ({
+    value: w.processName.toLowerCase(),
+    name: w.processName,
+    sub: w.title || "Açık pencere"
+  })));
+  appendGroup("Bilgisayarda yüklü uygulamalar", (cachedSystemApps.installed || []).map((a) => ({
+    value: a.name.toLowerCase(),
+    name: a.name,
+    sub: a.appId || "Başlat menüsü uygulaması"
+  })));
+
+  if (!container.hasChildNodes()) {
+    const empty = document.createElement("p");
+    empty.className = "field-help";
+    empty.textContent = "Aramayla eşleşen uygulama bulunamadı.";
+    container.append(empty);
+  }
+  updateBlockedSelectedCount();
+}
+
+async function loadSystemAppsForPicker() {
+  if (!elements.blockedAppsPickerList || !api.listInstalledApps) return;
+  elements.blockedAppsPickerList.innerHTML = `<p class="field-help">Bilgisayardaki uygulamalar taranıyor…</p>`;
+  try {
+    const data = await api.listInstalledApps();
+    cachedSystemApps = {
+      running: Array.isArray(data?.running) ? data.running : [],
+      installed: Array.isArray(data?.installed) ? data.installed : []
+    };
+  } catch (error) {
+    showToast(`Uygulamalar listelenemedi: ${error.message}`);
+  }
+  renderBlockedAppsPickerList();
+}
+
+elements.openBlockedAppsModalBtn?.addEventListener("click", () => {
+  if (!elements.blockedAppsModal) return;
+  blockedAppsModalSelection = new Set(parseBlockedAppsList(elements.privacyBlockedApps?.value || ""));
+  if (elements.blockedAppsSearch) elements.blockedAppsSearch.value = "";
+  elements.blockedAppsModal.hidden = false;
+  void loadSystemAppsForPicker();
+});
+elements.blockedAppsModalClose?.addEventListener("click", () => { if (elements.blockedAppsModal) elements.blockedAppsModal.hidden = true; });
+elements.blockedAppsCancel?.addEventListener("click", () => { if (elements.blockedAppsModal) elements.blockedAppsModal.hidden = true; });
+elements.blockedAppsModal?.addEventListener("click", (e) => { if (e.target === elements.blockedAppsModal) elements.blockedAppsModal.hidden = true; });
+elements.blockedAppsSearch?.addEventListener("input", renderBlockedAppsPickerList);
+elements.blockedAppsRefresh?.addEventListener("click", () => void loadSystemAppsForPicker());
+elements.blockedAppsManualAdd?.addEventListener("click", () => {
+  const val = String(elements.blockedAppsManualInput?.value || "").trim().toLowerCase();
+  if (!val) return;
+  blockedAppsModalSelection.add(val);
+  if (elements.blockedAppsManualInput) elements.blockedAppsManualInput.value = "";
+  renderBlockedAppsPickerList();
+});
+elements.blockedAppsApply?.addEventListener("click", async () => {
+  const next = [...blockedAppsModalSelection].join(",");
+  if (elements.privacyBlockedApps) elements.privacyBlockedApps.value = next;
+  renderBlockedAppsChips();
+  if (elements.blockedAppsModal) elements.blockedAppsModal.hidden = true;
+  try {
+    await api.savePreferences?.({
+      privacyShieldEnabled: elements.togglePrivacyShield?.checked !== false,
+      privacyBlockedApps: next
+    });
+    showToast(`${blockedAppsModalSelection.size} uygulama gizlilik kalkanına kaydedildi.`);
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.privacyBlockedApps?.addEventListener("input", renderBlockedAppsChips);
+
+/* Harici MCP Yöneticisi Modalı */
+let activeMcpCategory = "all";
+const MCP_CATEGORY_LABELS = Object.freeze({
+  ofis: "Ofis",
+  adobe: "Adobe",
+  artcraft: "ArtCraft",
+  "3d": "3D",
+  tarayici: "Tarayıcı",
+  custom: "Özel"
+});
+
+function renderMcpModalContent() {
+  if (!elements.mcpPresetsPanel || !elements.mcpCustomForm) return;
+  const isCustom = activeMcpCategory === "custom";
+  elements.mcpPresetsPanel.hidden = isCustom;
+  elements.mcpCustomForm.hidden = !isCustom;
+  if (isCustom) return;
+
+  if (elements.mcpModalServers) {
+    elements.mcpModalServers.innerHTML = "";
+    const list = cachedMcpServers.filter((s) => activeMcpCategory === "all" || (s.category || "custom") === activeMcpCategory);
+    if (list.length === 0) {
+      const p = document.createElement("p");
+      p.className = "field-help";
+      p.textContent = "Bu kategoride kayıtlı sunucu yok.";
+      elements.mcpModalServers.append(p);
+    } else {
+      for (const srv of list) {
+        const card = document.createElement("div");
+        card.className = "entity-card";
+        const head = document.createElement("div");
+        head.className = "entity-card-head";
+        const titleWrap = document.createElement("div");
+        const title = document.createElement("span");
+        title.className = "entity-card-title";
+        title.textContent = srv.name;
+        const badge = document.createElement("span");
+        badge.className = "entity-card-cat";
+        badge.textContent = MCP_CATEGORY_LABELS[srv.category] || "MCP";
+        titleWrap.append(title, badge);
+        const st = document.createElement("span");
+        st.className = "inline-status";
+        st.dataset.error = srv.connected ? "false" : "true";
+        st.textContent = srv.connected ? `${srv.toolCount || 0} araç · bağlı` : "kapalı";
+        head.append(titleWrap, st);
+
+        const cmd = document.createElement("code");
+        cmd.className = "entity-card-cmd";
+        cmd.textContent = [srv.command, ...(srv.args || [])].join(" ");
+
+        const actions = document.createElement("div");
+        actions.className = "entity-card-actions";
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "settings-action-btn compact-btn";
+        toggleBtn.textContent = srv.connected ? "Bağlantıyı kes" : "Bağlan";
+        toggleBtn.addEventListener("click", async () => {
+          toggleBtn.disabled = true;
+          try {
+            if (srv.connected) await api.disconnectMcpServer(srv.id);
+            else await api.connectMcpServer(srv.id);
+            await refreshMcpServersUI();
+            renderMcpModalContent();
+          } catch (err) {
+            if (elements.mcpModalStatus) {
+              elements.mcpModalStatus.textContent = `Hata: ${err.message}`;
+              elements.mcpModalStatus.dataset.error = "true";
+            }
+          } finally {
+            toggleBtn.disabled = false;
+          }
+        });
+
+        const toolsBox = document.createElement("div");
+        toolsBox.className = "mcp-tools-box";
+        toolsBox.hidden = true;
+
+        const toolsBtn = document.createElement("button");
+        toolsBtn.type = "button";
+        toolsBtn.className = "text-button compact-btn";
+        toolsBtn.textContent = "Araçlar";
+        toolsBtn.disabled = !srv.connected;
+        toolsBtn.addEventListener("click", async () => {
+          if (!toolsBox.hidden) { toolsBox.hidden = true; return; }
+          try {
+            const res = await api.listMcpTools(srv.id);
+            const tools = Array.isArray(res?.tools) ? res.tools : [];
+            toolsBox.textContent = tools.length > 0
+              ? tools.map((t) => `${t.name}${t.description ? ` — ${t.description.slice(0, 70)}` : ""}`).join("\n")
+              : "Bu sunucuda araç listelenemedi.";
+            toolsBox.hidden = false;
+          } catch (err) {
+            showToast(`Araçlar alınamadı: ${err.message}`);
+          }
+        });
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "text-button compact-btn";
+        editBtn.textContent = "Düzenle";
+        editBtn.addEventListener("click", () => {
+          if (elements.mcpFormId) elements.mcpFormId.value = srv.id || "";
+          if (elements.mcpFormName) elements.mcpFormName.value = srv.name || "";
+          if (elements.mcpFormCategory) elements.mcpFormCategory.value = srv.category || "custom";
+          if (elements.mcpFormCommand) elements.mcpFormCommand.value = srv.command || "";
+          if (elements.mcpFormArgs) elements.mcpFormArgs.value = Array.isArray(srv.args) ? srv.args.join(" ") : "";
+          if (elements.mcpFormDesc) elements.mcpFormDesc.value = srv.description || "";
+          if (elements.mcpFormEnv) {
+            elements.mcpFormEnv.value = srv.env
+              ? Object.entries(srv.env).map(([k, v]) => `${k}=${v}`).join("\n")
+              : "";
+          }
+          activeMcpCategory = "custom";
+          elements.mcpCategoryTabs?.querySelectorAll?.("[data-mcp-cat]")?.forEach((b) => b.classList.toggle("is-active", b.dataset.mcpCat === "custom"));
+          renderMcpModalContent();
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "text-button danger-text compact-btn";
+        delBtn.textContent = "Sil";
+        delBtn.addEventListener("click", async () => {
+          try {
+            if (srv.connected) await api.disconnectMcpServer(srv.id).catch(() => {});
+            const next = cachedMcpServers.filter((s) => s.id !== srv.id);
+            await api.saveMcpServers(next);
+            await refreshMcpServersUI();
+            renderMcpModalContent();
+            showToast(`${srv.name} kaldırıldı.`);
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+
+        actions.append(toggleBtn, toolsBtn, editBtn, delBtn);
+        card.append(head, cmd, actions, toolsBox);
+        elements.mcpModalServers.append(card);
+      }
+    }
+  }
+
+  if (elements.mcpModalPresets) {
+    elements.mcpModalPresets.innerHTML = "";
+    const presets = cachedMcpPresets.filter((p) => activeMcpCategory === "all" || (p.category || "custom") === activeMcpCategory);
+    for (const p of presets) {
+      const added = cachedMcpServers.some((s) => s.id === p.id);
+      const card = document.createElement("div");
+      card.className = "entity-card";
+      const head = document.createElement("div");
+      head.className = "entity-card-head";
+      const titleWrap = document.createElement("div");
+      const title = document.createElement("span");
+      title.className = "entity-card-title";
+      title.textContent = p.name;
+      const badge = document.createElement("span");
+      badge.className = "entity-card-cat";
+      badge.textContent = MCP_CATEGORY_LABELS[p.category] || "MCP";
+      titleWrap.append(title, badge);
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = added ? "text-button compact-btn" : "settings-action-btn compact-btn";
+      addBtn.textContent = added ? "Eklendi" : "+ Ekle";
+      addBtn.disabled = added;
+      addBtn.addEventListener("click", async () => {
+        try {
+          await addMcpPreset(p.id);
+          renderMcpModalContent();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+      head.append(titleWrap, addBtn);
+      const desc = document.createElement("p");
+      desc.className = "entity-card-desc";
+      desc.textContent = [p.description, p.setupNote].filter(Boolean).join(" ");
+      const cmd = document.createElement("code");
+      cmd.className = "entity-card-cmd";
+      cmd.textContent = [p.command, ...(p.args || [])].join(" ");
+      card.append(head, desc, cmd);
+      elements.mcpModalPresets.append(card);
+    }
+  }
+}
+
+elements.openMcpModalBtn?.addEventListener("click", async () => {
+  if (!elements.mcpModal) return;
+  if (elements.mcpModalStatus) elements.mcpModalStatus.textContent = "";
+  elements.mcpModal.hidden = false;
+  await refreshMcpServersUI();
+  renderMcpModalContent();
+});
+elements.mcpModalClose?.addEventListener("click", () => { if (elements.mcpModal) elements.mcpModal.hidden = true; });
+elements.mcpModalDone?.addEventListener("click", () => { if (elements.mcpModal) elements.mcpModal.hidden = true; });
+elements.mcpModal?.addEventListener("click", (e) => { if (e.target === elements.mcpModal) elements.mcpModal.hidden = true; });
+elements.mcpCategoryTabs?.querySelectorAll?.("[data-mcp-cat]")?.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeMcpCategory = btn.dataset.mcpCat || "all";
+    elements.mcpCategoryTabs.querySelectorAll?.("[data-mcp-cat]")?.forEach((b) => b.classList.toggle("is-active", b === btn));
+    renderMcpModalContent();
+  });
+});
+elements.mcpFormReset?.addEventListener("click", () => {
+  elements.mcpCustomForm?.reset?.();
+  if (elements.mcpFormStatus) elements.mcpFormStatus.textContent = "";
+});
+elements.mcpCustomForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = String(elements.mcpFormId?.value || "").trim();
+  const name = String(elements.mcpFormName?.value || "").trim();
+  const category = String(elements.mcpFormCategory?.value || "custom").trim();
+  const command = String(elements.mcpFormCommand?.value || "").trim();
+  const args = String(elements.mcpFormArgs?.value || "").trim().split(/\s+/).filter(Boolean);
+  const description = String(elements.mcpFormDesc?.value || "").trim();
+  const env = {};
+  for (const line of String(elements.mcpFormEnv?.value || "").split(/\r?\n/)) {
+    const eq = line.indexOf("=");
+    if (eq > 0) {
+      const k = line.slice(0, eq).trim();
+      const v = line.slice(eq + 1).trim();
+      if (k) env[k] = v;
+    }
+  }
+  const entry = { id, name, category, command, args, description, env, enabled: true };
+  const others = cachedMcpServers.filter((s) => s.id !== id);
+  try {
+    await api.saveMcpServers([...others, entry]);
+    await refreshMcpServersUI();
+    if (elements.mcpFormStatus) {
+      elements.mcpFormStatus.textContent = `"${name}" kaydedildi.`;
+      elements.mcpFormStatus.dataset.error = "false";
+    }
+    activeMcpCategory = "all";
+    elements.mcpCategoryTabs?.querySelectorAll?.("[data-mcp-cat]")?.forEach((b) => b.classList.toggle("is-active", b.dataset.mcpCat === "all"));
+    renderMcpModalContent();
+  } catch (err) {
+    if (elements.mcpFormStatus) {
+      elements.mcpFormStatus.textContent = err.message;
+      elements.mcpFormStatus.dataset.error = "true";
+    }
+  }
+});
+
+/* Sesli Rutinler Yöneticisi Modalı */
+const ROUTINE_TEMPLATES = Object.freeze({
+  office: [
+    "",
+    "## Ofis Çalışma Modu",
+    "tetikleyiciler: ofis modunu aç, belge çalışma düzeni",
+    "- open_application: Word",
+    "- open_application: Excel",
+    "- system_control: volume_set 25"
+  ].join("\n"),
+  adobe: [
+    "",
+    "## Adobe Tasarım Modu",
+    "tetikleyiciler: tasarım modunu aç, adobe düzenini aç",
+    "- open_application: Adobe Photoshop",
+    "- system_control: volume_set 30",
+    "- wait: 400"
+  ].join("\n"),
+  artcraft: [
+    "",
+    "## ArtCraft Çizim Modu",
+    "tetikleyiciler: artcraft modunu aç, vektör çalışma düzeni",
+    "- open_application: VectorCraft",
+    "- system_control: brightness_set 85",
+    "- wait: 400"
+  ].join("\n")
+});
+
+async function refreshRoutinesModal() {
+  if (!api.getRoutines) return;
+  try {
+    const data = await api.getRoutines();
+    const md = data?.markdown || "";
+    if (elements.routinesEditor) elements.routinesEditor.value = md;
+    if (elements.routinesModalEditor) elements.routinesModalEditor.value = md;
+    const list = Array.isArray(data?.routines) ? data.routines : [];
+    if (elements.routinesStatus) elements.routinesStatus.textContent = `${list.length} aktif rutin yüklü.`;
+    if (elements.routinesModalStatus) elements.routinesModalStatus.textContent = `${list.length} aktif rutin.`;
+    if (elements.routinesCardsList) {
+      elements.routinesCardsList.innerHTML = "";
+      if (list.length === 0) {
+        const p = document.createElement("p");
+        p.className = "field-help";
+        p.textContent = "Henüz tanımlı rutin yok. Aşağıdan şablon ekleyip kaydedebilirsin.";
+        elements.routinesCardsList.append(p);
+      } else {
+        for (const r of list) {
+          const card = document.createElement("div");
+          card.className = "entity-card";
+          const head = document.createElement("div");
+          head.className = "entity-card-head";
+          const title = document.createElement("span");
+          title.className = "entity-card-title";
+          title.textContent = r.name;
+          const runBtn = document.createElement("button");
+          runBtn.type = "button";
+          runBtn.className = "settings-action-btn compact-btn";
+          runBtn.textContent = "Çalıştır";
+          runBtn.addEventListener("click", async () => {
+            runBtn.disabled = true;
+            try {
+              const res = await api.runRoutine(r.name);
+              showToast(res?.reply || `"${r.name}" çalıştırıldı.`);
+            } catch (err) {
+              showToast(`Rutin hatası: ${err.message}`);
+            } finally {
+              runBtn.disabled = false;
+            }
+          });
+          head.append(title, runBtn);
+          const desc = document.createElement("p");
+          desc.className = "entity-card-desc";
+          desc.textContent = `Tetikleyiciler: ${(r.triggers || []).join(", ")} · ${(r.steps || []).length} adım`;
+          card.append(head, desc);
+          elements.routinesCardsList.append(card);
+        }
+      }
+    }
+  } catch {}
+}
+
+elements.openRoutinesModalBtn?.addEventListener("click", async () => {
+  if (!elements.routinesModal) return;
+  elements.routinesModal.hidden = false;
+  await refreshRoutinesModal();
+});
+elements.routinesModalClose?.addEventListener("click", () => { if (elements.routinesModal) elements.routinesModal.hidden = true; });
+elements.routinesModal?.addEventListener("click", (e) => { if (e.target === elements.routinesModal) elements.routinesModal.hidden = true; });
+elements.routinesModalOpenFile?.addEventListener("click", () => void api.openRoutinesFile?.().catch((e) => showToast(e.message)));
+elements.routinesModalSave?.addEventListener("click", async () => {
+  if (!api.saveRoutines || !elements.routinesModalEditor) return;
+  try {
+    await api.saveRoutines(elements.routinesModalEditor.value);
+    await refreshRoutinesModal();
+    showToast("Rutinler kaydedildi.");
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+document.querySelectorAll?.("[data-routine-template]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tpl = ROUTINE_TEMPLATES[btn.dataset.routineTemplate];
+    if (!tpl || !elements.routinesModalEditor) return;
+    elements.routinesModalEditor.value = `${elements.routinesModalEditor.value.trimEnd()}\n${tpl}\n`;
+    showToast("Şablon düzenleyiciye eklendi; kaydet düğmesiyle etkinleştir.");
+  });
+});
+
+/* Windows Kısayolları Rehberi Modalı */
+const WINDOWS_SHORTCUT_GROUPS = [
+  {
+    title: "Sistem ve Güvenlik",
+    items: [
+      { key: "Win + L", say: "“windows + l yap” / “bilgisayarı kilitle” (onay ister)", cmd: "bilgisayarı kilitle" },
+      { key: "Win + I", say: "“win+i” / “ayarları aç”", cmd: "win+i" },
+      { key: "Win + E", say: "“dosya gezginini aç” / “win+e”", cmd: "win+e" },
+      { key: "Win + A", say: "“hızlı ayarları aç”", cmd: "win+a" },
+      { key: "Win + N", say: "“bildirimleri aç”", cmd: "win+n" },
+      { key: "Win + P", say: "“ekranı yansıt”", cmd: "win+p" }
+    ]
+  },
+  {
+    title: "Ekran Görüntüsü, Kayıt, Ses ve Parlaklık",
+    items: [
+      { key: "Win + Shift + S", say: "“ekran görüntüsü al” / “ss al”", cmd: "ekran görüntüsü al" },
+      { key: "Win + PrtSc", say: "“tam ekran görüntüsü al”", cmd: "tam ekran görüntüsü al" },
+      { key: "Win + Alt + R", say: "“ekran kaydını başlat” / “durdur”", cmd: "ekran kaydını başlat" },
+      { key: "Ses", say: "“sesi artır”, “sesi 40 yap”, “sessize al”", cmd: "ses seviyesi kaç" },
+      { key: "Parlaklık", say: "“parlaklığı artır”, “parlaklığı azalt”, “parlaklığı 70 yap”", cmd: "parlaklık kaç" }
+    ]
+  },
+  {
+    title: "Pano, Düzenleme ve Metin",
+    items: [
+      { key: "Ctrl + C", say: "“kopyala” / “panoya … kopyala”", cmd: "kopyala" },
+      { key: "Ctrl + V", say: "“yapıştır” / “… kopyala ve yapıştır”", cmd: "yapıştır" },
+      { key: "Ctrl + Shift + V", say: "“biçimsiz yapıştır”", cmd: "biçimsiz yapıştır" },
+      { key: "Ctrl + X / Z / Y", say: "“kes”, “geri al”, “yinele”", cmd: "geri al" },
+      { key: "Win + V", say: "“pano geçmişini aç”", cmd: "win+v" },
+      { key: "Win + .", say: "“emoji panelini aç”", cmd: "emoji panelini aç" },
+      { key: "Win + H", say: "“sesle yazmayı aç”", cmd: "win+h" }
+    ]
+  },
+  {
+    title: "Pencere ve Sanal Masaüstleri",
+    items: [
+      { key: "Win + D / M", say: "“masaüstünü göster” / “tüm pencereleri küçült”", cmd: "win+d" },
+      { key: "Win + Sol / Sağ", say: "“pencereyi sola yasla” / “sağa yasla”", cmd: "pencereyi sola yasla" },
+      { key: "Win + Tab", say: "“görev görünümünü aç”", cmd: "win+tab" },
+      { key: "Win + Ctrl + D", say: "“yeni sanal masaüstü”", cmd: "yeni sanal masaüstü" },
+      { key: "Win + Ctrl + Sol/Sağ", say: "“önceki / sonraki masaüstü”", cmd: "sonraki masaüstü" }
+    ]
+  }
+];
+
+function renderShortcutsModal() {
+  if (!elements.shortcutsList) return;
+  elements.shortcutsList.innerHTML = "";
+  for (const grp of WINDOWS_SHORTCUT_GROUPS) {
+    const h = document.createElement("div");
+    h.className = "picker-group-title";
+    h.textContent = grp.title;
+    const grid = document.createElement("div");
+    grid.className = "shortcut-grid";
+    for (const item of grp.items) {
+      const row = document.createElement("div");
+      row.className = "shortcut-row";
+      const left = document.createElement("div");
+      left.className = "shortcut-row-left";
+      const k = document.createElement("kbd");
+      k.textContent = item.key;
+      const say = document.createElement("span");
+      say.className = "shortcut-row-say";
+      say.textContent = item.say;
+      left.append(k, say);
+      const tryBtn = document.createElement("button");
+      tryBtn.type = "button";
+      tryBtn.className = "text-button compact-btn";
+      tryBtn.textContent = "Dene";
+      tryBtn.addEventListener("click", () => {
+        if (elements.shortcutsModal) elements.shortcutsModal.hidden = true;
+        void submitCommand(item.cmd);
+      });
+      row.append(left, tryBtn);
+      grid.append(row);
+    }
+    elements.shortcutsList.append(h, grid);
+  }
+}
+
+elements.openShortcutsModalBtn?.addEventListener("click", () => {
+  if (!elements.shortcutsModal) return;
+  renderShortcutsModal();
+  elements.shortcutsModal.hidden = false;
+});
+elements.shortcutsModalClose?.addEventListener("click", () => { if (elements.shortcutsModal) elements.shortcutsModal.hidden = true; });
+elements.shortcutsModalDone?.addEventListener("click", () => { if (elements.shortcutsModal) elements.shortcutsModal.hidden = true; });
+elements.shortcutsModal?.addEventListener("click", (e) => { if (e.target === elements.shortcutsModal) elements.shortcutsModal.hidden = true; });
+
+elements.checkUpdateBtn?.addEventListener("click", async () => {
+  if (!api.checkForUpdates) return;
+  try {
+    const res = await api.checkForUpdates();
+    updateUpdaterUI(res);
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.installUpdateBtn?.addEventListener("click", async () => {
+  if (!api.installUpdate) return;
+  try {
+    const res = await api.installUpdate();
+    updateUpdaterUI(res);
+  } catch (e) {
+    showToast(e.message);
+  }
+});
+elements.openReleaseBtn?.addEventListener("click", () => {
+  void api.openUpdateRelease?.().catch((e) => showToast(e.message));
+});
+api.onUpdaterStatus?.((status) => updateUpdaterUI(status));
+void api.getUpdateStatus?.().then((status) => updateUpdaterUI(status)).catch(() => {});
+
+void refreshMcpServersUI();
+void refreshRoutinesUI();

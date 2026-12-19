@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Pusula Dive Tarayıcı Köprüsü",
+  "version": "1.0.0",
+  "description": "Pusula Dive masaüstü asistanının sekmeleri ve sayfa içi medya oynatıcıyı güvenli yerel köprü üzerinden yönetmesini sağlar.",
+  "permissions": ["tabs", "scripting", "storage", "sessions", "alarms"],
+  "host_permissions": ["http://127.0.0.1/*", "<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Pusula Dive Tarayıcı Köprüsü"
+  }
+}

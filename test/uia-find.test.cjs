@@ -61,3 +61,97 @@ test("UIA fallback preserves unrelated errors and reports no match", async () =>
   bridge.getUiaTree = async () => ({ hwnd: 1, elements: [{ name: "Örnek", enabled: false }] });
   await assert.rejects(findAndAct(bridge, { query: "Ornek", action: "invoke" }), /eşleşen öğe bulunamadı/);
 });
+
+test("UIA fallback resolves ASR-corrupted names via fuzzy scoring even in large trees", async () => {
+  const calls = [];
+  const bridge = {
+    uiaFindAct: async (args) => {
+      calls.push(args);
+      if (calls.length === 1) throw notFound();
+      return { matched: true, name: args.query };
+    },
+    getUiaTree: async () => ({
+      hwnd: 42,
+      elements: [
+        ...Array(199).fill({ name: "Başka Sohbet", enabled: true }),
+        { name: "Telya Sitesi Yöneticiliği 14:20", enabled: true }
+      ]
+    })
+  };
+  const result = await findAndAct(bridge, { query: "Telia sitesi yoneticiligi", action: "invoke" });
+  assert.equal(result.name, "Telya Sitesi Yöneticiliği 14:20");
+});
+
+test("UIA fallback resolves Turkish stem variants such as Arsivdeki mesajlar -> Arsivlenmis", async () => {
+  const calls = [];
+  const bridge = {
+    uiaFindAct: async (args) => {
+      calls.push(args);
+      if (calls.length === 1) throw notFound();
+      return { matched: true, name: args.query };
+    },
+    getUiaTree: async () => ({
+      hwnd: 55,
+      elements: [
+        { name: "Sohbetler", enabled: true },
+        { name: "Arşivlenmiş", enabled: true }
+      ]
+    })
+  };
+  const result = await findAndAct(bridge, { query: "Arşivdeki mesajlar", action: "invoke" });
+  assert.equal(result.name, "Arşivlenmiş");
+});
+
+test("UIA fallback supports set_value, toggle, select, and focus when occurrence is 1", async () => {
+  for (const action of ["set_value", "toggle", "select", "focus"]) {
+    const calls = [];
+    const treeArgs = [];
+    const bridge = {
+      uiaFindAct: async (args) => {
+        calls.push(args);
+        if (calls.length === 1) throw notFound();
+        return { matched: true, name: args.query, action: args.action };
+      },
+      getUiaTree: async (opts) => {
+        treeArgs.push(opts);
+        return {
+          hwnd: 77,
+          elements: [
+            { name: "Arama Kutusu", role: "text", enabled: true },
+            { name: "Arama Kutusu", role: "textbox", enabled: true },
+            { name: "Bildirimleri Aç", role: "checkbox", enabled: true }
+          ]
+        };
+      }
+    };
+    const query = action === "set_value" ? "Arama kutusu" : "Bildirimleri ac";
+    const res = await findAndAct(bridge, {
+      query,
+      action,
+      ...(action === "set_value" ? { text: "merhaba" } : {}),
+      occurrence: 1,
+      originX: 1920,
+      originY: 0,
+      screenW: 1280,
+      screenH: 1024
+    });
+    assert.equal(res.matched, true);
+    assert.equal(res.action, action);
+    assert.equal(calls.length, 2);
+    assert.equal(treeArgs[0].originX, 1920);
+    assert.equal(treeArgs[0].screenW, 1280);
+  }
+
+  const noFallbackBridge = {
+    uiaFindAct: async () => { throw notFound(); },
+    getUiaTree: async () => { throw new Error("Aranmamalı"); }
+  };
+  await assert.rejects(
+    findAndAct(noFallbackBridge, { query: "Liste", action: "scroll", occurrence: 1 }),
+    /Eslestirilen UIA ogesi bulunamadi/
+  );
+  await assert.rejects(
+    findAndAct(noFallbackBridge, { query: "Arama", action: "set_value", text: "x", occurrence: 2 }),
+    /Eslestirilen UIA ogesi bulunamadi/
+  );
+});

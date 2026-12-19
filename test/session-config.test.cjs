@@ -2,22 +2,34 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createLiveConfig, normalizeApiKey } = require("../src/core/session-config.cjs");
 
-test("Live API config requests Turkish audio with transcripts", () => {
+test("Live API config requests Turkish audio with transcripts and concise structured instruction", () => {
   const config = createLiveConfig();
   assert.deepEqual(config.responseModalities, ["AUDIO"]);
   assert.equal(config.speechConfig.languageCode, "tr-TR");
   assert.equal(config.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Kore");
-  assert.match(config.systemInstruction, /canlı ekran görüntüsü akışı değişimde hızlanır/);
-  assert.match(config.systemInstruction, /yalnızca nasıl yapılacağını anlatma/);
-  assert.match(config.systemInstruction, /DOĞRUDAN aracı çağır/);
+  assert.ok(config.systemInstruction.length >= 5000 && config.systemInstruction.length <= 7000, `unexpected prompt length: ${config.systemInstruction.length}`);
+  assert.doesNotMatch(config.systemInstruction, /10FastFingers|M5 Bilişim|Ketebe|Antigravity|LinkedIn/i);
+  assert.match(config.systemInstruction, /canlı ekran görüntüsü akışı değişimde hızlanır/i);
+  assert.match(config.systemInstruction, /\[SİSTEM BAĞLAMI\]/);
+  assert.match(config.systemInstruction, /doğrudan ilk aracı çağır/i);
+  assert.match(config.systemInstruction, /kâmilen/i);
   assert.match(config.systemInstruction, /system_control/);
   assert.match(config.systemInstruction, /browser_tabs/);
   assert.match(config.systemInstruction, /file_action/);
   assert.match(config.systemInstruction, /run_command/);
-  assert.match(config.systemInstruction, /onay penceresinde Onayla ya da İptal dedikten sonra aynı işlem için tekrar onay isteme/i);
-  assert.match(config.systemInstruction, /fare imlecini ele geçirmemek/);
+  assert.match(config.systemInstruction, /annotate_screen/);
+  assert.match(config.systemInstruction, /observe_desktop/);
+  assert.match(config.systemInstruction, /onay\/iptal sonrası aynı işlem için tekrar onay isteme/i);
+  assert.match(config.systemInstruction, /YAZMA vs GÖNDERME/);
+  assert.match(config.systemInstruction, /paceMs:25/);
+  assert.match(config.systemInstruction, /modalPopup:true/);
+  assert.match(config.systemInstruction, /screenChanged:false/);
+  assert.match(config.systemInstruction, /Parola/);
   assert.equal(config.realtimeInputConfig.automaticActivityDetection.endOfSpeechSensitivity, "END_SENSITIVITY_HIGH");
-  assert.equal(config.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 420);
+  assert.equal(config.realtimeInputConfig.automaticActivityDetection.silenceDurationMs, 650);
+  assert.match(config.systemInstruction, /zoom:true/);
+  assert.match(config.systemInstruction, /doubleClick:true/);
+  assert.match(config.systemInstruction, /nearX\/nearY/);
   const computerTools = config.tools[0].functionDeclarations;
   assert.deepEqual(config.thinkingConfig, { thinkingLevel: "MINIMAL" });
   assert.ok(computerTools.every((declaration) => declaration.behavior === "NON_BLOCKING"));
@@ -29,24 +41,24 @@ test("Live API config requests Turkish audio with transcripts", () => {
     "open_application",
     "open_url",
     "system_control",
+    "media_control",
     "browser_tabs",
     "file_action",
     "inspect_window",
     "uia_action",
     "uia_find_and_act",
-    "scroll_window",
+    "scroll",
+    "annotate_screen",
     "inspect_region",
     "remember_context",
     "delegate_planner",
-    "request_desktop_view",
-    "wait_for_desktop",
+    "observe_desktop",
     "stop_conversation",
     "ask_choice",
     "click_at",
     "drag_mouse",
     "type_text",
-    "press_key",
-    "scroll"
+    "press_key"
   ]);
   assert.deepEqual(computerTools.find(({ name }) => name === "click_at").parametersJsonSchema.required, [
     "x",

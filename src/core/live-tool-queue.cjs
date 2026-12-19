@@ -1,6 +1,7 @@
 function createLiveToolQueue({
   handle,
   onError,
+  onDrop,
   shouldBypass = () => false,
   maxRememberedCancellations = 128
 } = {}) {
@@ -10,6 +11,7 @@ function createLiveToolQueue({
   }
   const activeIds = new Set();
   const cancelledIds = new Set();
+  let queueGeneration = 0;
   let tail = Promise.resolve();
 
   function rememberCancellation(id) {
@@ -34,7 +36,12 @@ function createLiveToolQueue({
           return undefined;
         });
     }
+    const enqueuedGen = queueGeneration;
     const queued = tail.then(async () => {
+      if (enqueuedGen !== queueGeneration) {
+        if (typeof onDrop === "function") onDrop(sessionId, toolCall);
+        return undefined;
+      }
       const alive = [];
       for (const call of calls) {
         const id = typeof call?.id === "string" && call.id ? call.id : undefined;
@@ -77,7 +84,11 @@ function createLiveToolQueue({
     isActive(id) {
       return activeIds.has(id);
     },
+    cancelPending() {
+      queueGeneration++;
+    },
     clear() {
+      queueGeneration++;
       activeIds.clear();
       cancelledIds.clear();
       tail = Promise.resolve();

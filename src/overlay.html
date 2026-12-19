@@ -3,13 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
-  <title>Mürşid Odak Katmanı</title>
+  <title>Pusula Dive Görsel Katman</title>
   <link rel="stylesheet" href="overlay.css">
 </head>
-<body>
+<body data-cursor-style="compass" data-cursor-color="prussian" data-cursor-size="medium" data-border-glow="subtle">
+  <div class="screen-glow" id="screen-glow" hidden></div>
+
+  <svg class="annotation-svg" id="annotation-svg" aria-hidden="true">
+    <defs>
+      <marker id="anno-arrowhead" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+        <path d="M0,0 L10,4 L0,8 L2.2,4 Z" fill="context-stroke"/>
+      </marker>
+    </defs>
+  </svg>
+  <div class="annotation-layer" id="annotation-layer"></div>
+
+  <div class="ripple-layer" id="ripple-layer"></div>
+
   <div class="focus-ring" id="focus-ring" hidden>
     <span class="focus-label" id="focus-label" hidden></span>
   </div>
+
+  <div class="ai-cursor" id="ai-cursor" hidden>
+    <div class="ai-cursor-visual" id="ai-cursor-visual"></div>
+    <span class="ai-cursor-pill" id="ai-cursor-pill" hidden></span>
+  </div>
+
+  <div class="scroll-hud" id="scroll-hud" hidden>
+    <span class="scroll-hud-arrow" id="scroll-hud-arrow">↓</span>
+    <span class="scroll-hud-text" id="scroll-hud-text">Kaydırılıyor · "Dur" de</span>
+  </div>
+
   <script src="overlay.js"></script>
 </body>
 </html>

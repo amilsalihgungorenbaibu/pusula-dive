@@ -1,14 +1,20 @@
 {
-  "name": "mursid-desktop",
+  "name": "pusula-dive-desktop",
   "version": "0.2.0",
   "private": true,
-  "description": "Mürşid — Gemini Live ile çalışan Windows sesli masaüstü yardımcısı",
-  "author": "Mürşid",
+  "description": "Pusula Dive — Gemini Live ile çalışan Windows sesli masaüstü yardımcısı",
+  "license": "MIT",
+  "author": "Amil Salih Güngören",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amilsalih/pusula-dive.git"
+  },
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
     "build:native": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-native.ps1",
     "mcp": "node src/mcp-server.cjs",
+    "doctor": "node src/core/doctor.cjs",
     "test": "node --test",
     "lint": "eslint .",
     "check": "node scripts/check-syntax.cjs",
@@ -16,27 +22,38 @@
     "dist": "npm run build:native && electron-builder --win"
   },
   "build": {
-    "appId": "com.amilsalih.mursid",
-    "productName": "Mursid",
+    "appId": "com.amilsalih.pusuladive",
+    "productName": "Pusula Dive",
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "amilsalih",
+        "repo": "pusula-dive"
+      }
+    ],
     "files": [
       "src/**/*",
       "package.json"
     ],
     "extraResources": [
       {
-        "from": "native/bin/mursid-native.exe",
-        "to": "native/mursid-native.exe"
+        "from": "native/bin/pusula-native.exe",
+        "to": "native/pusula-native.exe"
+      },
+      {
+        "from": "extensions/pusula-browser",
+        "to": "extensions/pusula-browser"
       }
     ],
     "win": {
       "target": [
         "nsis"
       ],
-      "icon": "src/assets/mursid-icon.ico",
-      "artifactName": "Mursid-${version}-setup.${ext}"
+      "icon": "src/assets/pusula-icon.ico",
+      "artifactName": "PusulaDive-${version}-setup.${ext}"
     },
     "nsis": {
       "oneClick": false,

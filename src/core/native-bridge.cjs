@@ -4,11 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 
-const DEFAULT_BINARY = path.join(__dirname, "../../native/bin/mursid-native.exe");
+const DEFAULT_BINARY = path.join(__dirname, "../../native/bin/pusula-native.exe");
 
 function resolveNativeBinary() {
   if (typeof process.resourcesPath === "string" && process.resourcesPath) {
-    const packaged = path.join(process.resourcesPath, "native", "mursid-native.exe");
+    const packaged = path.join(process.resourcesPath, "native", "pusula-native.exe");
     if (fs.existsSync(packaged)) return packaged;
   }
   return DEFAULT_BINARY;
@@ -38,7 +38,7 @@ function createNativeBridge({
     if (closed) throw new Error("Yerel motor kapatıldı.");
     if (child && !child.killed && child.exitCode === null) return;
     if (process.platform !== "win32") {
-      throw new Error("Mürşid yerel motoru yalnızca Windows'ta çalışır.");
+      throw new Error("Pusula Dive yerel motoru yalnızca Windows'ta çalışır.");
     }
     if (!fs.existsSync(binaryPath)) {
       throw new Error(`Yerel motor ikilisi bulunamadı (${binaryPath}). 'npm run build:native' çalıştır.`);
@@ -126,24 +126,39 @@ function createNativeBridge({
     ping: () => request("ping"),
     bench: () => request("bench", {}, 15_000),
     getMonitors: () => request("monitors"),
+    getKnownFolders: () => request("known_folders"),
     getActiveWindow: (excludePid = process.pid) => request("active_window", { excludePid }),
     listWindows: (excludePid = process.pid) => request("windows", { excludePid }),
     manageWindow: (hwnd, action) => request("manage_window", { hwnd, action }),
-    capture: (opts = {}) => request("capture", opts, 15_000),
-    getUiaTree: ({ hwnd = 0, maxElements = 100, query, role, excludePid = process.pid } = {}) => request("uia_tree", {
+    capture: (opts = {}) => request("capture", {
+      ...opts,
+      ...(opts.som !== undefined ? { som: typeof opts.som === "boolean" ? (opts.som ? 1 : 0) : opts.som } : {}),
+      ...(opts.privacyShield !== undefined ? { privacyShield: typeof opts.privacyShield === "boolean" ? (opts.privacyShield ? 1 : 0) : opts.privacyShield } : {})
+    }, 15_000),
+    setPrivacy: ({ enabled, blockedApps } = {}) => request("set_privacy", {
+      ...(enabled !== undefined ? { enabled: enabled ? 1 : 0 } : {}),
+      ...(typeof blockedApps === "string" ? { blockedApps } : {})
+    }),
+    getUiaTree: ({ hwnd = 0, maxElements = 100, query, role, includeText = false, originX, originY, screenW, screenH, excludePid = process.pid } = {}) => request("uia_tree", {
       hwnd,
       maxElements,
       excludePid,
       ...(query ? { query } : {}),
-      ...(role ? { role } : {})
+      ...(role ? { role } : {}),
+      ...(includeText ? { includeText: 1 } : {}),
+      ...(Number.isFinite(originX) ? { originX: Math.round(originX) } : {}),
+      ...(Number.isFinite(originY) ? { originY: Math.round(originY) } : {}),
+      ...(Number.isFinite(screenW) && screenW > 1 ? { screenW: Math.round(screenW) } : {}),
+      ...(Number.isFinite(screenH) && screenH > 1 ? { screenH: Math.round(screenH) } : {})
     }, 15_000),
-    uiaAct: ({ elementId, action, text, direction }) => request("uia_act", {
+    uiaAct: ({ elementId, action, text, direction, treeGen }) => request("uia_act", {
       elementId,
       action,
       ...(text !== undefined ? { text } : {}),
-      ...(direction !== undefined ? { direction } : {})
+      ...(direction !== undefined ? { direction } : {}),
+      ...(Number.isInteger(treeGen) ? { treeGen } : {})
     }),
-    uiaFindAct: ({ hwnd = 0, query, role, action = "invoke", text, direction, occurrence = 1, excludePid = process.pid }) => request("uia_find_act", {
+    uiaFindAct: ({ hwnd = 0, query, role, action = "invoke", text, submit, clearFirst, doubleClick, paceMs, direction, occurrence = 1, allowPhysical, preferUia, nearX, nearY, maxDist, originX, originY, screenW, screenH, excludePid = process.pid }) => request("uia_find_act", {
       hwnd,
       query,
       action,
@@ -151,8 +166,33 @@ function createNativeBridge({
       excludePid,
       ...(role ? { role } : {}),
       ...(text !== undefined ? { text } : {}),
-      ...(direction !== undefined ? { direction } : {})
+      ...(submit ? { submit: 1 } : {}),
+      ...(clearFirst ? { clearFirst: 1 } : {}),
+      ...(doubleClick ? { doubleClick: 1 } : {}),
+      ...(Number.isInteger(paceMs) && paceMs > 0 ? { paceMs } : {}),
+      ...(direction !== undefined ? { direction } : {}),
+      ...(allowPhysical !== undefined ? { allowPhysical: typeof allowPhysical === "boolean" ? (allowPhysical ? 1 : 0) : allowPhysical } : {}),
+      ...(preferUia !== undefined ? { preferUia: typeof preferUia === "boolean" ? (preferUia ? 1 : 0) : preferUia } : {}),
+      ...(Number.isInteger(nearX) ? { nearX } : {}),
+      ...(Number.isInteger(nearY) ? { nearY } : {}),
+      ...(Number.isInteger(maxDist) ? { maxDist } : {}),
+      ...(Number.isFinite(originX) ? { originX: Math.round(originX) } : {}),
+      ...(Number.isFinite(originY) ? { originY: Math.round(originY) } : {}),
+      ...(Number.isFinite(screenW) && screenW > 1 ? { screenW: Math.round(screenW) } : {}),
+      ...(Number.isFinite(screenH) && screenH > 1 ? { screenH: Math.round(screenH) } : {})
     }, 15_000),
+    uiaLocate: ({ hwnd = 0, query, nearX, nearY, maxDist = 80, originX, originY, screenW, screenH, excludePid = process.pid }) => request("uia_locate", {
+      hwnd,
+      query,
+      maxDist,
+      excludePid,
+      ...(Number.isInteger(nearX) ? { nearX } : {}),
+      ...(Number.isInteger(nearY) ? { nearY } : {}),
+      ...(Number.isFinite(originX) ? { originX: Math.round(originX) } : {}),
+      ...(Number.isFinite(originY) ? { originY: Math.round(originY) } : {}),
+      ...(Number.isFinite(screenW) && screenW > 1 ? { screenW: Math.round(screenW) } : {}),
+      ...(Number.isFinite(screenH) && screenH > 1 ? { screenH: Math.round(screenH) } : {})
+    }, 3_000),
     systemControl: ({ action, value, delta, mute, excludePid = process.pid }) => request("system", {
       action,
       excludePid,
@@ -160,20 +200,24 @@ function createNativeBridge({
       ...(delta !== undefined ? { delta } : {}),
       ...(mute !== undefined ? { mute: typeof mute === "boolean" ? (mute ? 1 : 0) : mute } : {})
     }),
-    browserTabs: ({ action, hwnd = 0, index, query }) => request("browser_tabs", {
+    browserTabs: ({ action, hwnd = 0, index, query, allowPhysical }) => request("browser_tabs", {
       action,
       hwnd,
       ...(index !== undefined ? { index } : {}),
-      ...(query ? { query } : {})
+      ...(query ? { query } : {}),
+      ...(allowPhysical !== undefined ? { allowPhysical: typeof allowPhysical === "boolean" ? (allowPhysical ? 1 : 0) : allowPhysical } : {})
     }, 10_000),
-    scrollWindow: ({ hwnd = 0, direction = "down", steps = 3, mode = "large", excludePid = process.pid }) => request("scroll_window", {
+    scrollWindow: ({ hwnd = 0, direction = "down", steps = 3, mode = "large", x, y, excludePid = process.pid }) => request("scroll_window", {
       hwnd,
       direction,
       steps,
       mode,
-      excludePid
+      excludePid,
+      ...(Number.isInteger(x) ? { x } : {}),
+      ...(Number.isInteger(y) ? { y } : {})
     }),
     sendInput: (opts) => request("input", opts),
+    abortInput: () => request("abort_input", {}, 1500),
     getCursor: () => request("cursor"),
     armGuard: () => request("guard_arm"),
     disarmGuard: () => request("guard_disarm"),

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Pusula Dive Tarayıcı Köprüsü</title>
+  <style>
+    body { font: 15px/1.5 "Segoe UI", system-ui, sans-serif; margin: 24px; max-width: 560px; color: #10222e; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    label { display: block; margin: 16px 0 6px; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #b9c6cf; border-radius: 8px; font: inherit; }
+    button { margin-top: 14px; padding: 8px 16px; border: 0; border-radius: 8px; background: #0f4c63; color: #fff; font: inherit; cursor: pointer; }
+    #status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #eef4f7; white-space: pre-wrap; }
+    small { color: #526673; }
+  </style>
+</head>
+<body>
+  <h1>Pusula Dive Tarayıcı Köprüsü</h1>
+  <p>Pusula Dive uygulamasındaki <strong>Ayarlar → Tarayıcı köprüsü</strong> bölümünde gösterilen jetonu buraya yapıştır. Jeton yalnızca bu bilgisayardaki 127.0.0.1 köprüsüne bağlanmak için kullanılır.</p>
+  <label for="token">Köprü jetonu</label>
+  <input id="token" type="password" autocomplete="off" placeholder="Jetonu yapıştır">
+  <label for="port">Köprü portu</label>
+  <input id="port" type="number" min="1" max="65535" value="47653">
+  <button id="save" type="button">Kaydet ve bağlan</button>
+  <div id="status">Durum kontrol ediliyor…</div>
+  <p><small>Eklenti bağlıyken Pusula Dive sekmeleri listeleyebilir, kapatabilir; sayfa içi video oynatıcının hızını, konumunu ve oynatma durumunu doğrulayabilir. Bağlı değilken bu işlemler başarılı sayılmaz.</small></p>
+  <script src="options.js"></script>
+</body>
+</html>

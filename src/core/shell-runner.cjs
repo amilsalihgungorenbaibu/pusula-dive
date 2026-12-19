@@ -15,8 +15,20 @@ const HIGH_RISK_RULES = Object.freeze([
     reason: "Toplu veya zorla dosya/klasör silme komutu onay gerektirir."
   },
   {
+    pattern: /(?:^|[;&|]\s*|\bcmd(?:\.exe)?\s+\/[ck]\s+["']?)(?:rm|remove-item|ri|del|erase|rd|rmdir)(?:\.exe)?\b|\[(?:system\.)?io\.(?:file|directory)\]::delete\s*\(/i,
+    reason: "Dosya veya klasör silme komutu onay gerektirir."
+  },
+  {
     pattern: /\b(?:clear-recyclebin|shemptyrecyclebin|emptyrecyclebin)\b/i,
     reason: "Geri dönüşüm kutusunu kalıcı olarak boşaltma onay gerektirir."
+  },
+  {
+    pattern: /(?:^|[;&|]\s*)(?:(?:invoke-webrequest|iwr|invoke-restmethod|irm|wget(?:\.exe)?)\b[^\n]*(?:-outfile\b|-o\b|-output-document\b|>)|(?:curl(?:\.exe)?)\b[^\n]*(?:\s-(?:o|O)\b|--output\b|-outfile\b|>)|(?:start-bitstransfer|bitsadmin(?:\.exe)?\s+\/transfer)\b)|\bdownloadfile\s*\(/i,
+    reason: "Uzaktan diske dosya indirme komutu onay gerektirir."
+  },
+  {
+    pattern: /(?:\\currentversion\\(?:run|runonce|runservices|policies\\explorer\\run)\b|\\start menu\\programs\\startup\b|\bshell:startup\b)/i,
+    reason: "Windows başlangıç (Startup/Run) kaydı veya klasörü müdahalesi onay gerektirir."
   },
   {
     pattern: /(?:^|[;&|]\s*)(?:format(?:\.com)?|diskpart|clear-disk|initialize-disk|cipher\s+\/w|bcdedit|sfc\b|dism\b)\b/i,
@@ -51,7 +63,7 @@ const HIGH_RISK_RULES = Object.freeze([
     reason: "Süreci zorla sonlandırma onay gerektirir."
   },
   {
-    pattern: /(?:gemini-api-key\.bin|\.ssh[/\\]id_|cmdkey\b|vaultcmd\b|mimikatz|lsass)/i,
+    pattern: /(?:gemini-api-key\.bin|planner-api-key\.bin|browser-bridge-token|\.ssh[/\\]id_|cmdkey\b|vaultcmd\b|mimikatz|lsass)/i,
     reason: "Kimlik bilgisi veya anahtar dosyasına erişim engellendi/onay gerektirir."
   },
   {

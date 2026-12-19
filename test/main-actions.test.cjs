@@ -12,11 +12,17 @@ function createHarness({ setTimer = setTimeout, getSources } = {}) {
   const responses = [];
   const clicks = [];
   const messages = [];
-  const robot = {
-    getScreenSize: () => ({ width: 1920, height: 1080 }),
-    getMousePos: () => ({ x: 900, y: 700 }),
-    moveMouse: (x, y) => clicks.push([x, y]),
-    mouseClick: () => {}
+  const defaultBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({
+      monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 }]
+    }),
+    sendInput: async (args) => {
+      if (args.action === "click" || args.action === "double_click" || args.action === "right_click") {
+        clicks.push([args.x, args.y]);
+      }
+      return { done: true };
+    }
   };
   const electron = {
     app: { whenReady: () => new Promise(() => {}), on() {} },
@@ -39,10 +45,10 @@ function createHarness({ setTimer = setTimeout, getSources } = {}) {
       return projectRequire(name);
     },
     __dirname: path.dirname(mainPath),
-    process, Buffer, AbortController, setTimeout: setTimer, clearTimeout, console
+    process, Buffer, AbortController, setTimeout: setTimer, clearTimeout, setInterval, clearInterval, console
   });
   vm.runInContext(fs.readFileSync(mainPath, "utf8"), context, { filename: mainPath });
-  context.testRobot = robot;
+  context.testDefaultBridge = defaultBridge;
   context.testFingerprint = createHash("sha256").update("screen").digest("hex");
   context.testConnection = {
     sendToolResponse: (response) => responses.push(response),
@@ -50,7 +56,7 @@ function createHarness({ setTimer = setTimeout, getSources } = {}) {
   };
   context.testBroadcast = (channel, payload) => messages.push({ channel, payload });
   vm.runInContext(`
-    desktopRobot = testRobot;
+    nativeBridge = testDefaultBridge;
     executionMode = "drive";
     liveSession = { id: 1, connection: testConnection };
     connectionState = "connected";
@@ -250,6 +256,7 @@ test("stopping the session during preflight capture prevents the action", async 
   const action = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
     id: "send", name: "click_at", args: { x: 800, y: 800, button: "left", target: "Gönder", purpose: "mesajı gönder" }
   }] })`, context);
+  await new Promise(setImmediate);
   await vm.runInContext("stopSession()", context);
   finishCapture([{ display_id: "1", thumbnail: { isEmpty: () => false, toJPEG: () => Buffer.from("screen") } }]);
   await action;
@@ -264,6 +271,7 @@ test("a model-cancelled preflight does not execute its action", async () => {
   const action = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
     id: "send", name: "click_at", args: { x: 800, y: 800, button: "left", target: "Gönder", purpose: "mesajı gönder" }
   }] })`, context);
+  await new Promise(setImmediate);
   vm.runInContext('handleLiveMessage(1, { toolCallCancellation: { ids: ["send"] } })', context);
   finishCapture([{ display_id: "1", thumbnail: { isEmpty: () => false, toJPEG: () => Buffer.from("screen") } }]);
   await action;
@@ -278,6 +286,7 @@ test("disabling and quickly re-enabling control does not revive an old action", 
   const action = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
     id: "send", name: "click_at", args: { x: 800, y: 800, button: "left", target: "Gönder", purpose: "mesajı gönder" }
   }] })`, context);
+  await new Promise(setImmediate);
   vm.runInContext("setComputerControlState(false); computerControlEnabled = true", context);
   finishCapture([{ display_id: "1", thumbnail: { isEmpty: () => false, toJPEG: () => Buffer.from("screen") } }]);
   await action;
@@ -462,7 +471,7 @@ test("multi-monitor sources and captures use native monitor bounds", async () =>
       };
     }
   };
-  vm.runInContext("nativeBridge = fakeBridge; desktopRobot = undefined; selectedMonitorId = 'monitor:1';", context);
+  vm.runInContext("nativeBridge = fakeBridge; selectedMonitorId = 'monitor:1';", context);
   const sources = await vm.runInContext("listScreenSources()", context);
   assert.deepEqual(JSON.parse(JSON.stringify(sources.map((source) => source.id))), ["monitor:0", "monitor:1"]);
   assert.match(sources[1].name, /Ekran 2/);
@@ -535,7 +544,6 @@ test("fake Live connection runs audio, tool call, metrics, and reconnect end to 
   vm.runInContext(`
     liveClient = fakeLive;
     nativeBridge = fakeBridge;
-    desktopRobot = undefined;
     shouldReconnect = true;
     sessionHasConnected = false;
     computerControlManuallyDisabled = true;
@@ -659,4 +667,1046 @@ test("an approved action replays without another approval prompt even with diffe
   await new Promise(setImmediate);
   assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, 1);
   assert.equal(closes, 2);
+});
+
+const { matchWindow } = require("../src/core/system-tools.cjs");
+
+test("matchWindow resolves foreground phrases and ASR-misspelled app names", () => {
+  const windows = [
+    { hwnd: 10, pid: 1, processName: "Antigravity", title: "pusula — Antigravity", isForeground: false },
+    { hwnd: 20, pid: 2, processName: "soffice.bin", title: "Adsız 1 - OpenOffice Writer", isForeground: true }
+  ];
+  assert.equal(matchWindow(windows, { target: "şu anda açık olan uygulama" }).hwnd, 20);
+  assert.equal(matchWindow(windows, { target: "aktif pencere" }).hwnd, 20);
+  assert.equal(matchWindow(windows, { target: "UnderGravity'yi" }).hwnd, 10);
+  assert.equal(matchWindow(windows, { target: "OpenOffice" }).hwnd, 20);
+});
+
+test("multi-step batch uses SILENT scheduling for intermediate calls and returns click point", async () => {
+  const { context, responses } = createHarness();
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "b1", name: "click_at", args: { x: 200, y: 300, button: "left", target: "mesaj kutusu", purpose: "kutuya odaklan" } },
+    { id: "b2", name: "click_at", args: { x: 250, y: 350, button: "left", target: "sohbet", purpose: "sohbeti aç" } }
+  ] })`, context);
+  assert.equal(responses.length, 2);
+  assert.equal(responses[0].functionResponses[0].scheduling, "SILENT");
+  assert.deepEqual(JSON.parse(JSON.stringify(responses[0].functionResponses[0].response.output.point)), { x: 200, y: 300 });
+  assert.equal(responses[1].functionResponses[0].scheduling, "WHEN_IDLE");
+});
+
+test("replayed close after window already closed returns SILENT alreadyClosed; unclosed modal reports closed:false", async () => {
+  const { context, responses, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+  let openWindows = [{ hwnd: 77, pid: 9, processName: "explorer", title: "pusula", isForeground: true }];
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => openWindows,
+    manageWindow: async () => { openWindows = []; return { done: true, closed: true, stillOpen: false, modalPopup: false }; },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge", context);
+  const first = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "c1", name: "manage_window", args: { action: "close", target: "pusula", purpose: "klasörü kapat" }
+  }] })`, context);
+  await new Promise(setImmediate);
+  const req = messages.find(({ channel }) => channel === "approval:request");
+  vm.runInContext(`approvalGate.respond(${JSON.stringify(req.payload.requestId)}, true)`, context);
+  await first;
+  assert.equal(responses[0].functionResponses[0].response.output.result.closed, true);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "c2", name: "manage_window", args: { action: "close", target: "pusula", purpose: "klasörü kapat" }
+  }] })`, context);
+  assert.equal(responses[1].functionResponses[0].scheduling, "SILENT");
+  assert.equal(responses[1].functionResponses[0].response.output.alreadyClosed, true);
+
+  openWindows = [{ hwnd: 88, pid: 10, processName: "soffice", title: "OpenOffice", isForeground: true }];
+  context.testBridge.manageWindow = async () => ({ done: true, closed: false, stillOpen: true, modalPopup: true });
+  const third = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "c3", name: "manage_window", args: { action: "close", target: "OpenOffice", purpose: "uygulamayı kapat" }
+  }] })`, context);
+  await new Promise(setImmediate);
+  const req2 = messages.filter(({ channel }) => channel === "approval:request").at(-1);
+  vm.runInContext(`approvalGate.respond(${JSON.stringify(req2.payload.requestId)}, true)`, context);
+  await third;
+  assert.equal(responses[2].functionResponses[0].response.output.result.closed, false);
+  assert.equal(responses[2].functionResponses[0].response.output.result.modalPopup, true);
+});
+
+test("taskbar UIA routing, pane-aware scroll_window, and auto UIA-to-click fallback work in auto mode", async () => {
+  const { context, responses } = createHarness();
+  const seen = { uiaTree: [], scroll: [], input: [] };
+  context.testBridge = {
+    isAvailable: () => true,
+    getUiaTree: async (args) => { seen.uiaTree.push(args); return { hwnd: args.hwnd, elements: [] }; },
+    scrollWindow: async (args) => { seen.scroll.push(args); return { scrolled: true }; },
+    uiaFindAct: async () => { throw new Error("Oge bulundu (cx:500, cy:500) ancak UIA imlecsiz deseni desteklemiyor; Drive modunda click_at(500,500) deneyebilirsin."); },
+    sendInput: async (args) => { seen.input.push(args); return { done: true }; },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge; executionMode = 'auto';", context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "tb", name: "inspect_window", args: { target: "alt panel" }
+  }] })`, context);
+  assert.equal(seen.uiaTree[0].hwnd, -1);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "sw", name: "scroll_window", args: { direction: "down", steps: 4, x: 200, y: 500, purpose: "sohbet listesini kaydır" }
+  }] })`, context);
+  assert.equal(seen.scroll[0].x, Math.round(0.2 * 1919));
+  assert.equal(seen.scroll[0].y, Math.round(0.5 * 1079));
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "fb", name: "uia_find_and_act", args: { query: "Ayna Y", action: "invoke", purpose: "sohbeti aç" }
+  }] })`, context);
+  assert.equal(seen.input.length, 1);
+  assert.equal(seen.input[0].action, "click");
+  assert.equal(responses[2].functionResponses[0].response.output.result.patternUsed, "click_fallback");
+});
+
+test("handleLiveMessage strips leaked tool output chunks and suppresses duplicate assistant turns", () => {
+  const { context, messages } = createHarness();
+  vm.runInContext(`
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: "Gemini penceresini kapattım. -window{Eylem sonrası ekran:" } } });
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: ",output:{executed:true}}", finished: true } } });
+    handleLiveMessage(1, { serverContent: { turnComplete: true } });
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: "Gemini penceresini kapattım.", finished: true } } });
+    handleLiveMessage(1, { serverContent: { turnComplete: true } });
+  `, context);
+  const assistantTexts = messages
+    .filter(({ channel, payload }) => channel === "transcript:assistant" && payload.text)
+    .map(({ payload }) => payload.text);
+  assert.deepEqual(assistantTexts, ["Gemini penceresini kapattım."]);
+});
+
+test("click_at snaps to nearby UIA element center and marks clicked point in verification capture", async () => {
+  const { context, responses } = createHarness();
+  const seen = { input: [], locate: [], capture: [] };
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 2880, height: 1800 }] }),
+    uiaLocate: async (args) => {
+      seen.locate.push(args);
+      return { found: true, name: "Start typing a prompt", role: "textbox", cx: 500, cy: 630, px: 1440, py: 1134, score: 110 };
+    },
+    sendInput: async (args) => { seen.input.push(args); return { done: true, cursorRestored: true }; },
+    capture: async (args) => {
+      seen.capture.push(args);
+      return { unchanged: false, srcWidth: 2880, srcHeight: 1800, pixelHash: "after", jpegBase64: "ZGF0YQ==" };
+    }
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 2880, height: 1800 },
+      originX: 0,
+      originY: 0,
+      pixelHash: "before",
+      fingerprint: "before",
+      jpegBase64: "YmVmb3Jl"
+    };
+  `, context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "snap1",
+    name: "click_at",
+    args: { x: 495, y: 560, button: "left", target: "Start typing a prompt", purpose: "prompt kutusuna odaklan" }
+  }] })`, context);
+
+  assert.equal(seen.locate.length, 1);
+  assert.equal(seen.input[0].x, 1440);
+  assert.equal(seen.input[0].y, 1134);
+  assert.equal(seen.capture[0].grid, 1);
+  assert.equal(seen.capture[0].markX, 500);
+  assert.equal(seen.capture[0].markY, 630);
+  assert.equal(responses[0].functionResponses[0].response.output.point.x, 500);
+  assert.equal(responses[0].functionResponses[0].response.output.point.y, 630);
+  assert.equal(responses[0].functionResponses[0].response.output.snappedTo, "Start typing a prompt");
+});
+
+test("duplicate single-tab close in the same turn closes only one tab", async () => {
+  const { context, responses } = createHarness();
+  let closeCalls = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    browserTabs: async (args) => {
+      if (args.action === "close") closeCalls++;
+      return { action: args.action, done: true, method: "ctrl_w", cursorFree: true };
+    }
+  };
+  vm.runInContext("nativeBridge = testBridge; executionMode = 'auto';", context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "t1", name: "browser_tabs", args: { action: "close", purpose: "aktif sekmeyi kapat" } },
+    { id: "t2", name: "browser_tabs", args: { action: "close", purpose: "sekmeyi kapat" } }
+  ] })`, context);
+  assert.equal(closeCalls, 1);
+  assert.equal(responses[1].functionResponses[0].response.output.skippedDuplicate, true);
+
+  vm.runInContext("handleLiveMessage(1, { serverContent: { turnComplete: true } })", context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "t3", name: "browser_tabs", args: { action: "close", purpose: "bu sayfayı da kapat" } }
+  ] })`, context);
+  assert.equal(closeCalls, 2);
+});
+
+test("handleLiveMessage allows identical short assistant reply after a new user turn and forwards typing options", async () => {
+  const { context, messages } = createHarness();
+  const seenInputs = [];
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 }] }),
+    sendInput: async (args) => { seenInputs.push(args); return { done: true, characters: 5 }; },
+    capture: async () => ({ unchanged: false, srcWidth: 1920, srcHeight: 1080, pixelHash: "after", jpegBase64: "ZGF0YQ==" })
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = { sessionId: 1, at: Date.now(), screenSize: { width: 1920, height: 1080 }, originX: 0, originY: 0, pixelHash: "before", fingerprint: "before", jpegBase64: "YmVmb3Jl" };
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: "Kapattım.", finished: true } } });
+    handleLiveMessage(1, { serverContent: { turnComplete: true } });
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Bu sayfayı da kapat.", finished: true } } });
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: "Kapattım.", finished: true } } });
+    handleLiveMessage(1, { serverContent: { turnComplete: true } });
+  `, context);
+  const replies = messages.filter(({ channel, payload }) => channel === "transcript:assistant" && payload.text).map(({ payload }) => payload.text);
+  assert.deepEqual(replies, ["Kapattım.", "Kapattım."]);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "ty1", name: "type_text", args: { text: "süre ", clearFirst: true, paceMs: 25, target: "hız testi", purpose: "kelimeyi yaz" } },
+    { id: "pk1", name: "press_key", args: { key: "BACKSPACE", repeat: 3, target: "kutu", purpose: "üç harf sil" } }
+  ] })`, context);
+  assert.equal(seenInputs[0].clearFirst, 1);
+  assert.equal(seenInputs[0].paceMs, 25);
+  assert.equal(seenInputs[1].repeat, 3);
+});
+
+test("voice stop command immediately aborts native input, blocks late tool calls, and resumes on new command", async () => {
+  const { context, responses } = createHarness();
+  let aborted = 0;
+  let typed = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    abortInput: async () => { aborted++; return { aborted: true }; },
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 }] }),
+    sendInput: async () => { typed++; return { characters: 4, submitted: false, aborted: false }; },
+    capture: async () => ({ unchanged: false, srcWidth: 1920, srcHeight: 1080, pixelHash: "after", jpegBase64: "ZGF0YQ==" })
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = { sessionId: 1, at: Date.now(), screenSize: { width: 1920, height: 1080 }, originX: 0, originY: 0, pixelHash: "before", fingerprint: "before", jpegBase64: "YmVmb3Jl" };
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Dur, dur, dur!" } } });
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "abi" } } });
+  `, context);
+  assert.equal(aborted, 1);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "late1", name: "type_text", args: { text: "yanlış ", target: "kutu", purpose: "yaz" } }
+  ] })`, context);
+  assert.equal(typed, 0);
+  assert.match(responses[0].functionResponses[0].response.error.message, /dur/i);
+
+  vm.runInContext(`handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Tamam şimdi başla." } } })`, context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "ok1", name: "type_text", args: { text: "doğru ", target: "kutu", purpose: "yaz" } }
+  ] })`, context);
+  assert.equal(typed, 1);
+});
+
+test("click_at skips UIA snap on icon targets and supports atCursor exact physical clicks", async () => {
+  const { context } = createHarness();
+  const seen = { input: [], locate: [], cursorCalls: 0 };
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 2880, height: 1800 }] }),
+    getCursor: async () => {
+      seen.cursorCalls++;
+      return { x: 144, y: 540 };
+    },
+    uiaLocate: async (args) => {
+      seen.locate.push(args);
+      return { found: true, name: "PDF merkezi", role: "text", cx: 320, cy: 400, px: 921, py: 720, score: 100 };
+    },
+    sendInput: async (args) => { seen.input.push(args); return { done: true, cursorRestored: true }; },
+    capture: async () => ({ unchanged: false, srcWidth: 2880, srcHeight: 1800, pixelHash: "after", jpegBase64: "ZGF0YQ==" })
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 2880, height: 1800 },
+      originX: 0,
+      originY: 0,
+      pixelHash: "before",
+      fingerprint: "before",
+      jpegBase64: "YmVmb3Jl"
+    };
+  `, context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "icon1",
+    name: "click_at",
+    args: { x: 320, y: 340, button: "left", target: "PDF merkezi yuvarlak simgesi", purpose: "klasörü aç" }
+  }] })`, context);
+  assert.equal(seen.locate.length, 0);
+  assert.equal(seen.input[0].y, Math.round((340 / 1000) * 1799));
+  assert.equal(seen.input[0].restoreCursor, true);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "cur1",
+    name: "click_at",
+    args: { x: 50, y: 300, button: "left", atCursor: true, target: "Durum", purpose: "imleçle seçtiğim yere tıkla" }
+  }] })`, context);
+  assert.equal(seen.cursorCalls, 1);
+  assert.equal(seen.locate.length, 0);
+  assert.equal(seen.input[1].x, 144);
+  assert.equal(seen.input[1].y, 540);
+  assert.equal(seen.input[1].restoreCursor, false);
+});
+
+test("rawPixelHash prevents false screenChanged on marked no-op clicks, reuses open windows, scopes active-window approval by hwnd, and mutes leaked tool audio", async () => {
+  const { context, responses, messages } = createHarness({ setTimer: (fn) => { fn(); return 1; } });
+  const focused = [];
+  const openWindows = [
+    { hwnd: 101, pid: 11, processName: "WhatsApp", title: "WhatsApp", isForeground: false },
+    { hwnd: 202, pid: 22, processName: "Photos", title: "4.jpeg - Fotoğraflar", isForeground: false },
+    { hwnd: 303, pid: 33, processName: "Photos", title: "3.jpeg - Fotoğraflar", isForeground: true }
+  ];
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 }] }),
+    listWindows: async () => openWindows,
+    manageWindow: async (hwnd, action) => {
+      focused.push({ hwnd, action });
+      return { done: true, closed: action === "close" };
+    },
+    getActiveWindow: async () => ({ hwnd: 303, processName: "Photos", title: "3.jpeg - Fotoğraflar" }),
+    sendInput: async () => ({ done: true, cursorRestored: true }),
+    capture: async (opts) => ({
+      unchanged: false,
+      srcWidth: 1920,
+      srcHeight: 1080,
+      pixelHash: opts?.markX ? "px-moved" : "px-same",
+      rawPixelHash: "raw-unchanged",
+      fingerprint: opts?.markX ? "fp-with-crosshair" : "fp-before",
+      cursorX: 250,
+      cursorY: 400,
+      activeWindow: { hwnd: 303, processName: "Photos", title: "3.jpeg - Fotoğraflar" },
+      jpegBase64: "ZGF0YQ=="
+    })
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 1920, height: 1080 },
+      originX: 0,
+      originY: 0,
+      pixelHash: "px-same",
+      rawPixelHash: "raw-unchanged",
+      fingerprint: "fp-before",
+      jpegBase64: "YmVmb3Jl"
+    };
+  `, context);
+
+  // 1) Crosshair mark + cursor drift with identical rawPixelHash must report screenChanged: false
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "noop1",
+    name: "click_at",
+    args: { x: 180, y: 190, button: "left", target: "simge", purpose: "gezinti bölmesini kapat" }
+  }] })`, context);
+  const noopOut = responses[0].functionResponses[0].response.output;
+  assert.equal(noopOut.screenChanged, false);
+  assert.equal(noopOut.activeWindow.title, "3.jpeg - Fotoğraflar");
+  assert.deepEqual(JSON.parse(JSON.stringify(noopOut.cursor)), { x: 250, y: 400 });
+
+  // 2) open_application and file_action(open) reuse already open windows instead of relaunching
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "reuse-app",
+    name: "open_application",
+    args: { name: "WhatsApp", purpose: "WhatsApp'a geri dön" }
+  }] })`, context);
+  assert.equal(responses[1].functionResponses[0].response.output.result.reusedExistingWindow, true);
+  assert.equal(focused[0].hwnd, 101);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "reuse-file",
+    name: "file_action",
+    args: { action: "open", path: "Masaüstü/4.jpeg", purpose: "4.jpeg görselini aç" }
+  }] })`, context);
+  assert.equal(responses[2].functionResponses[0].response.output.result.reusedExistingWindow, true);
+  assert.equal(focused[1].hwnd, 202);
+
+  // 3) Foreground target approval key uses hwnd only so closing another active window still asks
+  const keysA = vm.runInContext(`approvalKeysFor({ type: "manage_window", action: "close", target: "aktif pencere" }, 303)`, context);
+  const keysB = vm.runInContext(`approvalKeysFor({ type: "manage_window", action: "close", target: "aktif pencere" }, 202)`, context);
+  assert.deepEqual(JSON.parse(JSON.stringify(keysA)), ["win:close:hwnd:303"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keysB)), ["win:close:hwnd:202"]);
+
+  // 4) Python-style leaked tool call mutes remaining audio chunks in that turn
+  vm.runInContext(`
+    handleLiveMessage(1, { serverContent: { outputTranscription: { text: "drag_mouse(purpose='seç', x1=100, y1=100, x2=200, y2=200)" } } });
+    handleLiveMessage(1, { data: "AUDIO_SHOULD_BE_MUTED" });
+    handleLiveMessage(1, { serverContent: { turnComplete: true } });
+    handleLiveMessage(1, { data: "AUDIO_AFTER_RESET" });
+  `, context);
+  const audioPayloads = messages.filter(({ channel }) => channel === "audio:output").map(({ payload }) => payload.data);
+  assert.deepEqual(audioPayloads, ["AUDIO_AFTER_RESET"]);
+});
+
+test("forAppLaunch rejects IDE/browser titles, file_action resolves KTB->Ketebe, and continuous_scroll + annotate_screen + inspect_region grid work", async () => {
+  const os = require("node:os");
+  const fsSync = require("node:fs");
+  const path = require("node:path");
+  const { matchWindow } = require("../src/core/system-tools.cjs");
+  const { executeFileAction } = require("../src/core/file-tools.cjs");
+
+  // 1) Antigravity titled with 'WhatsApp' must NOT be matched when launching WhatsApp
+  const mixedWins = [
+    { hwnd: 901, processName: "Antigravity", title: "WhatsApp incelemesi - Antigravity", isForeground: true },
+    { hwnd: 902, processName: "chrome", title: "WhatsApp Web - Google Chrome", isForeground: false }
+  ];
+  assert.throws(() => matchWindow(mixedWins, { target: "WhatsApp", forAppLaunch: true }));
+  const withRealApp = [...mixedWins, { hwnd: 903, processName: "WhatsApp.Root", title: "WhatsApp", isForeground: false }];
+  assert.equal(matchWindow(withRealApp, { target: "WhatsApp", forAppLaunch: true }).hwnd, 903);
+
+  // 2) Consonant skeleton 'KTB' matches 'Ketebe' inside baseDirs
+  const tmpDir = fsSync.mkdtempSync(path.join(os.tmpdir(), "pusula-ktb-"));
+  const ketebeDir = path.join(tmpDir, "Ketebe");
+  fsSync.mkdirSync(ketebeDir);
+  try {
+    let openedPath = "";
+    const res = await executeFileAction(
+      { action: "open", path: "KTB" },
+      { openPath: async (p) => { openedPath = p; return ""; }, baseDirs: [tmpDir] }
+    );
+    assert.equal(res.opened, true);
+    assert.equal(res.isDirectory, true);
+    assert.equal(path.basename(openedPath), "Ketebe");
+  } finally {
+    fsSync.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 3) annotate_screen, continuous_scroll (voice stop), and inspect_region global grid in main.cjs
+  const { context, responses, messages } = createHarness();
+  const overlayEvents = [];
+  let scrollTicks = 0;
+  let lastCaptureOpts;
+  context.testOverlay = {
+    isDestroyed: () => false,
+    webContents: { send: (channel, payload) => overlayEvents.push({ channel, payload }) }
+  };
+  context.testBridge = {
+    isAvailable: () => true,
+    scrollWindow: async () => { scrollTicks++; return { scrolled: true }; },
+    capture: async (opts) => {
+      lastCaptureOpts = opts;
+      return {
+        unchanged: false,
+        width: 800,
+        height: 450,
+        srcWidth: 1920,
+        srcHeight: 1080,
+        pixelHash: "h1",
+        fingerprint: "f1",
+        jpegBase64: "ZGF0YQ=="
+      };
+    }
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    overlayWindow = testOverlay;
+    executionMode = "auto";
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 1920, height: 1080 },
+      originX: 0,
+      originY: 0,
+      pixelHash: "h0",
+      fingerprint: "f0",
+      jpegBase64: "YmVmb3Jl"
+    };
+  `, context);
+
+  // Persistent screen annotation add -> list -> clear
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "anno-1",
+    name: "annotate_screen",
+    args: { action: "add", kind: "box", x: 300, y: 400, x2: 450, y2: 460, text: "N harfi", color: "gold", purpose: "çerçeve içine al" }
+  }] })`, context);
+  assert.equal(responses[0].functionResponses[0].response.output.result.added, true);
+  assert.equal(overlayEvents.some((e) => e.channel === "overlay:annotations" && e.payload.length === 1), true);
+  assert.equal(messages.some((m) => m.channel === "annotations:count" && m.payload.count === 1), true);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "anno-clear",
+    name: "annotate_screen",
+    args: { action: "clear", purpose: "işaretleri sil" }
+  }] })`, context);
+  assert.equal(responses[1].functionResponses[0].response.output.result.clearedCount, 1);
+
+  // inspect_region passes global 0..1000 grid range
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "zoom-1",
+    name: "inspect_region",
+    args: { x: 750, y: 0, width: 250, height: 200 }
+  }] })`, context);
+  assert.equal(lastCaptureOpts.grid, 1);
+  assert.equal(lastCaptureOpts.gridX1, 750);
+  assert.equal(lastCaptureOpts.gridX2, 1000);
+
+  // continuous_scroll starts ticking and stops immediately when user says 'Dur.'
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "cscroll-1",
+    name: "continuous_scroll",
+    args: { action: "start", direction: "down", speed: "slow", maxSeconds: 10, purpose: "dur deyinceye kadar in" }
+  }] })`, context);
+  assert.equal(responses[3].functionResponses[0].response.output.result.started, true);
+  assert.ok(scrollTicks >= 1);
+  vm.runInContext(`handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Dur." } } });`, context);
+  assert.equal(vm.runInContext(`Boolean(continuousScrollState)`, context), false);
+});
+
+test("DPI screen size scaling, live feed action skip/defaults, throttled transcript nudge, multi-monitor UIA bounds, and regional preflight drift work", async () => {
+  const { context, responses } = createHarness();
+  const seen = { capture: [], uiaFind: [], uiaLocate: [], input: [], nudges: 0 };
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({
+      monitors: [
+        { index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 },
+        { index: 1, primary: false, x: 1920, y: 0, width: 1280, height: 1024 }
+      ]
+    }),
+    capture: async (opts) => {
+      seen.capture.push(opts);
+      if (opts.mode === "region" && opts.w === 160 && opts.h === 160) {
+        return {
+          unchanged: false,
+          srcX: opts.x,
+          srcY: opts.y,
+          srcWidth: 160,
+          srcHeight: 160,
+          rawPixelHash: context.testRegionDrifted ? "region-new" : "region-same",
+          prevRawPixelHash: "region-same",
+          pixelHash: context.testRegionDrifted ? "region-new" : "region-same",
+          activeWindow: { hwnd: 500, processName: "WhatsApp", title: "WhatsApp" },
+          jpegBase64: "UkVH"
+        };
+      }
+      return {
+        unchanged: false,
+        srcX: 1920,
+        srcY: 0,
+        srcWidth: 1280,
+        srcHeight: 1024,
+        rawPixelHash: "full-after",
+        pixelHash: "full-after",
+        activeWindow: { hwnd: 500, processName: "WhatsApp", title: "WhatsApp" },
+        jpegBase64: "RlVMTA=="
+      };
+    },
+    uiaFindAct: async (opts) => {
+      seen.uiaFind.push(opts);
+      return { matched: true, name: opts.query, patternUsed: "invoke", cx: 500, cy: 500, cursorFree: true };
+    },
+    uiaLocate: async (opts) => {
+      seen.uiaLocate.push(opts);
+      return { found: false };
+    },
+    sendInput: async (opts) => {
+      seen.input.push(opts);
+      return { done: true, cursorRestored: true };
+    },
+    getActiveWindow: async () => ({ hwnd: 500, processName: "WhatsApp", title: "WhatsApp" })
+  };
+
+  // 1) DPI fallback scales logical bounds by scaleFactor
+  const scaled = await vm.runInContext(`(async () => {
+    nativeBridge = undefined;
+    const origGetBridge = getNativeBridge;
+    const origGetPrimary = screen.getPrimaryDisplay;
+    getNativeBridge = () => undefined;
+    screen.getPrimaryDisplay = () => ({ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1200 }, scaleFactor: 1.5 });
+    try {
+      return await getPrimaryScreenSize();
+    } finally {
+      getNativeBridge = origGetBridge;
+      screen.getPrimaryDisplay = origGetPrimary;
+    }
+  })()`, context);
+  assert.deepEqual(JSON.parse(JSON.stringify(scaled)), { width: 2880, height: 1800 });
+
+  // 2) Live screen feed defaults (1280 / 72) and computerActionInFlight skip
+  assert.equal(vm.runInContext("SCREEN_FEED_MAX_WIDTH", context), 1280);
+  assert.equal(vm.runInContext("SCREEN_FEED_QUALITY", context), 72);
+  const skippedCaptures = await vm.runInContext(`(async () => {
+    let calls = 0;
+    const origCap = capturePrimaryScreen;
+    capturePrimaryScreen = async () => { calls++; return { jpegBase64: "AA==", fingerprint: "f", screenSize: { width: 1920, height: 1080 } }; };
+    computerActionInFlight = true;
+    try {
+      startLiveScreenFeed(1);
+      await new Promise((r) => setTimeout(r, 20));
+      stopLiveScreenFeed();
+      return calls;
+    } finally {
+      computerActionInFlight = false;
+      capturePrimaryScreen = origCap;
+    }
+  })()`, context);
+  assert.equal(skippedCaptures, 0);
+
+  // 3) Throttled inputTranscription nudge: only speech start or finished with >=700ms gap
+  context.countNudge = () => { seen.nudges++; };
+  vm.runInContext(`
+    liveScreenFeed = { nudge: countNudge, stop: () => {} };
+    userSpeechActive = false;
+    lastTranscriptNudgeAt = 0;
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Merhaba" } } });
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Merhaba dünya" } } });
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Merhaba dünya nasılsın" } } });
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Merhaba dünya nasılsın", finished: true } } });
+  `, context);
+  assert.equal(seen.nudges, 1);
+
+  vm.runInContext(`
+    lastTranscriptNudgeAt = Date.now() - 800;
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Tamam", finished: true } } });
+  `, context);
+  assert.equal(seen.nudges, 2);
+
+  // 4) Multi-monitor UIA bounds + preferUia in auto mode + regional preflight drift
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    selectedMonitorId = "monitor:1";
+    executionMode = "auto";
+    testRegionDrifted = false;
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 1280, height: 1024 },
+      originX: 1920,
+      originY: 0,
+      rawPixelHash: "full-before",
+      pixelHash: "full-before",
+      activeWindow: { hwnd: 500, processName: "WhatsApp", title: "WhatsApp" },
+      jpegBase64: "QkVGT1JF"
+    };
+  `, context);
+
+  // 4a) uia_find_and_act passes monitor bounds and preferUia: true
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "uia1", name: "uia_find_and_act", args: { query: "Ayarlar", action: "invoke", purpose: "ayarları aç" }
+  }] })`, context);
+  assert.equal(seen.uiaFind[0].originX, 1920);
+  assert.equal(seen.uiaFind[0].screenW, 1280);
+  assert.equal(seen.uiaFind[0].screenH, 1024);
+  assert.equal(seen.uiaFind[0].preferUia, true);
+
+  // 4b) Consequential click uses 160x160 regional preflight; unchanged region executes even if full screen differs
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "send-ok", name: "click_at", args: { x: 500, y: 500, button: "left", target: "Gönder", purpose: "mesajı gönder" }
+  }] })`, context);
+  assert.equal(seen.capture.some((c) => c.mode === "region" && c.w === 160 && c.h === 160), true);
+  assert.equal(seen.uiaLocate[0].originX, 1920);
+  assert.equal(seen.uiaLocate[0].screenW, 1280);
+  assert.equal(seen.input.length, 1);
+  assert.equal(responses[1].functionResponses[0].response.output.executed, true);
+
+  // 4c) Regional drift rejects consequential click with fresh screen
+  vm.runInContext(`testRegionDrifted = true;`, context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "send-drift", name: "click_at", args: { x: 500, y: 500, button: "left", target: "Gönder", purpose: "mesajı gönder" }
+  }] })`, context);
+  assert.equal(seen.input.length, 1);
+  assert.match(responses[2].functionResponses[0].response.error.message, /Ekran değişti/);
+});
+
+test("unified approval matrix gates physical destructive clicks and file DELETE while avoiding send friction", async () => {
+  const { context, responses, clicks, messages } = createHarness();
+  vm.runInContext("mainWindow = undefined", context);
+
+  // 1) Physical click on Satın Al requires approval
+  const buyCall = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "buy1", name: "click_at", args: { x: 500, y: 500, button: "left", target: "Satın Al", purpose: "siparişi öde" }
+  }] })`, context);
+  await new Promise(setImmediate);
+  const buyReq = messages.find(({ channel }) => channel === "approval:request");
+  assert.ok(buyReq, "physical purchase click must request local approval");
+  vm.runInContext(`approvalGate.respond(${JSON.stringify(buyReq.payload.requestId)}, false)`, context);
+  await buyCall;
+  assert.equal(clicks.length, 0);
+  assert.match(responses[0].functionResponses[0].response.error.message, /onaylamadı/i);
+
+  // 2) Physical DELETE on a file requires approval
+  const delCall = vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "del1", name: "press_key", args: { key: "DELETE", target: "rapor.pdf", purpose: "dosyayı sil" }
+  }] })`, context);
+  await new Promise(setImmediate);
+  const delReq = messages.filter(({ channel }) => channel === "approval:request").at(-1);
+  assert.ok(delReq && delReq.payload.requestId !== buyReq.payload.requestId, "file DELETE must request local approval");
+  vm.runInContext(`approvalGate.respond(${JSON.stringify(delReq.payload.requestId)}, false)`, context);
+  await delCall;
+
+  // 3) UIA click on Gönder executes without approval popup
+  context.testBridge = {
+    isAvailable: () => true,
+    uiaFindAct: async () => ({ matched: true, name: "Gönder", patternUsed: "invoke", cx: 800, cy: 800, cursorFree: true }),
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge; executionMode = 'auto';", context);
+  const approvalCountBefore = messages.filter(({ channel }) => channel === "approval:request").length;
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "uia-send", name: "uia_find_and_act", args: { query: "Gönder", action: "invoke", purpose: "mesajı gönder" }
+  }] })`, context);
+  assert.equal(messages.filter(({ channel }) => channel === "approval:request").length, approvalCountBefore);
+  assert.equal(responses.at(-1).functionResponses[0].response.output.executed, true);
+});
+
+test("live structured context injects on activeWindow change (throttled) and remember_context save", async () => {
+  const { context, responses } = createHarness();
+  const clientContents = [];
+  context.testConnection.sendClientContent = (payload) => clientContents.push(payload);
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => [
+      { hwnd: 10, pid: 1, processName: "WINWORD", title: "Belge.docx - Word", isForeground: true },
+      { hwnd: 20, pid: 2, processName: "chrome", title: "Google Chrome", isForeground: false }
+    ],
+    getActiveWindow: async () => ({ hwnd: 10, processName: "WINWORD", title: "Belge.docx - Word" })
+  };
+  const savedFacts = {};
+  context.testMemory = {
+    remember: async (k, v) => { savedFacts[k] = v; return { saved: true, key: k, value: v }; },
+    forget: async () => ({ forgotten: false }),
+    listFacts: async () => [],
+    recordRecent: async () => {}
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    getContextMemory = () => testMemory;
+    recordSessionAction("open_application", "Uygulama aç: Word", true);
+  `, context);
+
+  // First window change injects immediately
+  await vm.runInContext(`injectLiveContextSnapshot(1, { activeWindow: { hwnd: 10, processName: "WINWORD", title: "Belge.docx - Word" }, reason: "pencere değişti" })`, context);
+  assert.equal(clientContents.length, 1);
+  assert.equal(clientContents[0].turnComplete, false);
+  assert.match(clientContents[0].turns[0].parts[0].text, /\[SİSTEM BAĞLAMI/);
+  assert.match(clientContents[0].turns[0].parts[0].text, /Belge\.docx - Word/);
+  assert.match(clientContents[0].turns[0].parts[0].text, /Uygulama aç: Word/);
+
+  // Second immediate window change is throttled within 3s
+  const throttled = await vm.runInContext(`injectLiveContextSnapshot(1, { activeWindow: { hwnd: 20, processName: "chrome", title: "Google Chrome" }, reason: "pencere değişti" })`, context);
+  assert.equal(throttled, false);
+  assert.equal(clientContents.length, 1);
+
+  // remember_context(save) forces an immediate context snapshot update
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "mem-1", name: "remember_context", args: { action: "save", key: "klasör", value: "Belgeler" }
+  }] })`, context);
+  assert.equal(responses[0].functionResponses[0].response.output.executed, true);
+  assert.equal(clientContents.length, 2);
+  assert.match(clientContents[1].turns[0].parts[0].text, /klasör: Belgeler/);
+});
+
+test("voice deterministic fast path runs zero-risk commands immediately and deduplicates late model tool calls", async () => {
+  const { context, responses } = createHarness();
+  const sysCalls = [];
+  context.testBridge = {
+    isAvailable: () => true,
+    systemControl: async (args) => { sysCalls.push(args); return { volume: args.value ?? 50, muted: Boolean(args.mute) }; },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    screenAnnotations.push({ id: "not-1", kind: "box", x: 10, y: 10, x2: 50, y2: 50, text: "", color: "gold" });
+  `, context);
+
+  // 1) Finished voice command executes locally in <10ms
+  vm.runInContext(`handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Sesi elli yap.", finished: true } } })`, context);
+  await new Promise(setImmediate);
+  assert.equal(sysCalls.length, 1);
+  assert.equal(sysCalls[0].action, "volume_set");
+  assert.equal(sysCalls[0].value, 50);
+
+  // 2) Duplicate model tool call within 2500ms returns SILENT alreadyExecuted without double execution
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "dup-vol", name: "system_control", args: { action: "volume_set", value: 50, purpose: "sesi %50 yap" }
+  }] })`, context);
+  assert.equal(sysCalls.length, 1);
+  assert.equal(responses[0].functionResponses[0].scheduling, "SILENT");
+  assert.equal(responses[0].functionResponses[0].response.output.alreadyExecuted, true);
+
+  // 3) Clear annotations fast path + deduplication
+  vm.runInContext(`handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Ekran işaretlerini temizle.", finished: true } } })`, context);
+  assert.equal(vm.runInContext("screenAnnotations.length", context), 0);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "dup-anno", name: "annotate_screen", args: { action: "clear", purpose: "işaretleri sil" }
+  }] })`, context);
+  assert.equal(responses[1].functionResponses[0].scheduling, "SILENT");
+  assert.equal(responses[1].functionResponses[0].response.output.alreadyExecuted, true);
+
+  // 4) Does NOT run when voiceDecisionActive === true
+  vm.runInContext(`
+    voiceDecisionActive = true;
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Sessize al.", finished: true } } });
+    voiceDecisionActive = false;
+  `, context);
+  await new Promise(setImmediate);
+  assert.equal(sysCalls.length, 1);
+});
+
+test("openLiveConnection reads liveModel from context-memory preferences with gemini-4-live fallback", async () => {
+  const { context } = createHarness({ setTimer: () => 1 });
+  const seenModels = [];
+  context.fakeLive = {
+    live: {
+      connect: async (opts) => {
+        seenModels.push(opts.model);
+        return { sendRealtimeInput: async () => {}, sendToolResponse: () => {}, sendContextUpdate: () => {}, close: async () => {} };
+      }
+    }
+  };
+  context.testPrefs = { liveModel: "gemini-live-custom-preview", liveVoice: "Kore" };
+  vm.runInContext(`
+    liveClient = fakeLive;
+    shouldReconnect = true;
+    computerControlManuallyDisabled = true;
+    connectionState = "idle";
+    sessionStateMachine.reset();
+    getContextMemory = () => ({
+      formatForSystemPrompt: async () => "",
+      getPreferences: async () => testPrefs
+    });
+  `, context);
+
+  await vm.runInContext("openLiveConnection()", context);
+  assert.equal(seenModels[0], "gemini-live-custom-preview");
+
+  vm.runInContext(`testPrefs = { liveModel: "" }; connectionState = "idle"; sessionStateMachine.reset();`, context);
+  await vm.runInContext("openLiveConnection()", context);
+  assert.equal(seenModels[1], "gemini-4-live");
+  await vm.runInContext("stopSession()", context);
+});
+
+test("inspect_window(includeScreenshot:true) requests SoM capture and annotates elementId note; session/memory reset clears local history", async () => {
+  const { context, responses } = createHarness();
+  const captureCalls = [];
+  const { getLocalConversationHistory, runLocalCommand } = require("../src/core/local-agent.cjs");
+
+  context.testBridge = {
+    isAvailable: () => true,
+    getUiaTree: async () => ({
+      hwnd: 777,
+      title: "Örnek Pencere",
+      processName: "app.exe",
+      elements: [{ id: 1, role: "button", name: "Kaydet" }]
+    }),
+    capture: async (opts) => {
+      captureCalls.push(opts);
+      return { jpegBase64: "/9j/fake", width: 800, height: 600, somCount: 1 };
+    },
+    getActiveWindow: async () => null
+  };
+  vm.runInContext("nativeBridge = testBridge;", context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "som1", name: "inspect_window", args: { hwnd: 777, includeScreenshot: true }
+  }] })`, context);
+
+  assert.equal(captureCalls.length, 1);
+  assert.equal(captureCalls[0].som, 1);
+  const out = responses[0].functionResponses[0].response.output.result;
+  assert.equal(out.somCount, 1);
+  assert.match(out.somNote, /elementId/);
+  assert.match(out.somNote, /uia_action/);
+
+  await runLocalCommand("hesapla 6 * 7");
+  assert.ok(getLocalConversationHistory().length >= 1);
+  await vm.runInContext("stopSession()", context);
+  assert.equal(getLocalConversationHistory().length, 0);
+});
+
+test("clicks stop without executing when native screen resolution no longer matches the inspected frame", async () => {
+  const { context, responses, clicks } = createHarness();
+  vm.runInContext(`
+    lastComputerFrame = {
+      sessionId: 1,
+      at: Date.now(),
+      screenSize: { width: 1280, height: 720 },
+      jpeg: Buffer.from("screen"),
+      fingerprint: testFingerprint
+    };
+  `, context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [{
+    id: "res-mismatch",
+    name: "click_at",
+    args: { x: 500, y: 500, button: "left", target: "arama alanı", purpose: "aramayı aç" }
+  }] })`, context);
+  assert.equal(clicks.length, 0);
+  assert.match(responses[0].functionResponses[0].response.error.message, /Ekran çözünürlüğü değişti/);
+});
+
+test("Pusula Dive self-window commands expand and minimize the app instead of claiming already active", async () => {
+  const { context, responses } = createHarness();
+  context.testWindow = {
+    isDestroyed: () => false,
+    setMinimumSize() {},
+    setResizable() {},
+    setAlwaysOnTop() {},
+    setSkipTaskbar() {},
+    setBounds() {},
+    show() {},
+    moveTop() {},
+    focus() {},
+    webContents: { send() {} }
+  };
+  vm.runInContext("mainWindow = testWindow; windowMode = 'compact';", context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "self1", name: "open_application", args: { name: "Pusula Dive", purpose: "Pusula Dive'ı aç" } }
+  ] })`, context);
+  assert.equal(vm.runInContext("windowMode", context), "expanded");
+  assert.equal(responses[0].functionResponses[0].response.output.result.selfWindow, true);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "self2", name: "manage_window", args: { action: "minimize", target: "Pusula Dive", purpose: "çentiğe küçült" } }
+  ] })`, context);
+  assert.equal(vm.runInContext("windowMode", context), "compact");
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "self3", name: "manage_window", args: { action: "maximize", target: "Pusula Dive uygulaması", purpose: "genişlet" } }
+  ] })`, context);
+  assert.equal(vm.runInContext("windowMode", context), "expanded");
+});
+
+test("manage_window(close) blocks accidental browser kill on PDF/tab and app kill on in-app status overlay", async () => {
+  const { context, responses } = createHarness();
+  let approvalAsked = 0;
+  let closeCalls = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => ([
+      { hwnd: 101, pid: 500, processName: "chrome", title: "ilide.info.pdf - Google Chrome", isForeground: true, isMinimized: false },
+      { hwnd: 102, pid: 600, processName: "WhatsApp.Root", title: "WhatsApp", isForeground: false, isMinimized: false }
+    ]),
+    manageWindow: async () => { closeCalls++; return { done: true, closed: true }; }
+  };
+  context.incApproval = () => { approvalAsked++; return true; };
+  vm.runInContext("nativeBridge = testBridge; actionApprovalHandler = async () => incApproval();", context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "pdf-close", name: "manage_window", args: { action: "close", target: "ilide.info.pdf", purpose: "PDF'i kapat" } }
+  ] })`, context);
+  assert.equal(approvalAsked, 0);
+  assert.equal(closeCalls, 0);
+  assert.match(responses[0].functionResponses[0].response.error.message, /browser_tabs/);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "status-close", name: "manage_window", args: { action: "close", target: "Hüseyin Hoca durumu", purpose: "durumu kapat" } }
+  ] })`, context);
+  assert.equal(approvalAsked, 0);
+  assert.equal(closeCalls, 0);
+  assert.match(responses[1].functionResponses[0].response.error.message, /ESC/);
+});
+
+test("full browser close closes sibling browser windows and reports remaining windows honestly", async () => {
+  const { context, responses } = createHarness();
+  const closedHwnds = [];
+  let remaining = [
+    { hwnd: 201, pid: 700, processName: "chrome", title: "Kontrol Paneli - Google Chrome", isForeground: true, isMinimized: false },
+    { hwnd: 202, pid: 700, processName: "chrome", title: "İkinci Pencere - Google Chrome", isForeground: false, isMinimized: false }
+  ];
+  context.testBridge = {
+    isAvailable: () => true,
+    listWindows: async () => remaining.slice(),
+    browserTabs: async () => ({ count: 3, tabs: [] }),
+    manageWindow: async (hwnd, action) => {
+      if (action === "close") {
+        closedHwnds.push(hwnd);
+        if (hwnd === 201) remaining = remaining.filter((w) => w.hwnd !== 201);
+        return { done: true, closed: hwnd === 201, stillOpen: hwnd !== 201 };
+      }
+      return { done: true };
+    }
+  };
+  vm.runInContext("nativeBridge = testBridge; actionApprovalHandler = async () => true;", context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "close-all-browser", name: "manage_window", args: { action: "close", target: "internet", purpose: "interneti tamamen kapat" } }
+  ] })`, context);
+  assert.deepEqual(closedHwnds, [201, 202]);
+  const res = responses[0].functionResponses[0].response.output.result;
+  assert.equal(res.closed, false);
+  assert.equal(res.stillOpen, true);
+  assert.equal(res.remainingProcessWindows, 1);
+});
+
+test("runaway single-tab closes are blocked across turns until a new user utterance arrives", async () => {
+  const { context, responses } = createHarness();
+  let closeCalls = 0;
+  context.testBridge = {
+    isAvailable: () => true,
+    browserTabs: async (args) => {
+      if (args.action === "close") closeCalls++;
+      return { action: args.action, done: true, method: "ctrl_w", cursorFree: true };
+    }
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Bunu da kapat.", finished: true } } });
+  `, context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "r1", name: "browser_tabs", args: { action: "close", purpose: "aktif sekmeyi kapat" } }
+  ] })`, context);
+  assert.equal(closeCalls, 1);
+
+  vm.runInContext("handleLiveMessage(1, { serverContent: { turnComplete: true } })", context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "r2", name: "browser_tabs", args: { action: "close", purpose: "sonraki sekmeyi kapat" } }
+  ] })`, context);
+  assert.equal(closeCalls, 1);
+  assert.equal(responses[1].functionResponses[0].response.output.skippedDuplicate, true);
+
+  vm.runInContext(`handleLiveMessage(1, { serverContent: { inputTranscription: { text: "Bunu da kapat.", finished: true } } });`, context);
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "r3", name: "browser_tabs", args: { action: "close", purpose: "aktif sekmeyi kapat" } }
+  ] })`, context);
+  assert.equal(closeCalls, 2);
+});
+
+test("click_at does not snap a PDF zoom click onto an adjacent page-number box", async () => {
+  const { context, clicks } = createHarness();
+  context.testBridge = {
+    isAvailable: () => true,
+    getMonitors: async () => ({ monitors: [{ index: 0, primary: true, x: 0, y: 0, width: 1920, height: 1080 }] }),
+    uiaLocate: async () => ({ found: true, role: "textbox", name: "Sayfa numarası", px: 900, py: 90, cx: 469, cy: 83 }),
+    sendInput: async (opts) => { clicks.push(opts); return { done: true }; },
+    capture: async () => ({ unchanged: false, srcWidth: 1920, srcHeight: 1080, pixelHash: "after", jpegBase64: "ZGF0YQ==" })
+  };
+  vm.runInContext(`
+    nativeBridge = testBridge;
+    executionMode = "auto";
+    lastComputerFrame = { sessionId: 1, at: Date.now(), screenSize: { width: 1920, height: 1080 }, originX: 0, originY: 0, pixelHash: "before", fingerprint: "before", jpegBase64: "YmVmb3Jl" };
+  `, context);
+
+  await vm.runInContext(`handleLiveToolCall(1, { functionCalls: [
+    { id: "z1", name: "click_at", args: { x: 540, y: 83, button: "left", target: "PDF yakınlaştırma kutusu", purpose: "boyutu %100 yap" } }
+  ] })`, context);
+  assert.equal(clicks.length, 1);
+  assert.notEqual(clicks[0].x, 900);
 });

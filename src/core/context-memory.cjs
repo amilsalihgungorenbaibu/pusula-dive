@@ -1,21 +1,52 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const { redactOutput } = require("./shell-runner.cjs");
 
 const MAX_FACTS = 40;
 const MAX_RECENT = 25;
 const MAX_VALUE_LEN = 300;
 const MAX_KEY_LEN = 64;
+const MAX_PROMPT_MEMORY_CHARS = 1100;
+const DEFAULT_LIVE_MODEL = "gemini-4-live";
+const DEFAULT_DUPLEX_LIVE_MODEL = "gemini-live-duplex-1";
+const DEFAULT_PRIVACY_BLOCKED_APPS = "1password,bitwarden,keepass,keepassxc,lastpass,dashlane,enpass,nordpass,protonpass,authy,credential manager,kimlik bilgisi";
 
 const DEFAULT_PREFERENCES = Object.freeze({
   plannerProvider: "none",
   plannerModel: "",
   plannerBaseUrl: "",
-  executionMode: "background",
+  liveModel: DEFAULT_LIVE_MODEL,
+  liveFullDuplex: false,
+  voiceEngine: "gemini-live",
+  localSttEngine: "auto",
+  localSttBinary: "",
+  localSttModel: "",
+  localSttEndpoint: "",
+  escalationEnabled: true,
+  escalationProvider: "",
+  escalationModel: "",
+  privacyShieldEnabled: true,
+  privacyBlockedApps: DEFAULT_PRIVACY_BLOCKED_APPS,
+  localVadHoldEnabled: true,
+  streamingActionsEnabled: false,
+  draftPrivacySkipScreen: true,
+  preemptionEnabled: true,
+  roiRefineEnabled: true,
+  disableReasoningFast: true,
+  executionMode: "auto",
   voiceOutputEnabled: false,
   liveVoice: "Kore",
   microphoneId: "",
-  screenSourceId: ""
+  screenSourceId: "",
+  uiTheme: "ice",
+  notchPosition: "top-center",
+  cursorStyle: "compass",
+  cursorColor: "prussian",
+  cursorSize: "medium",
+  showClickRipple: true,
+  showActionLabel: true,
+  screenBorderGlow: "subtle"
 });
 
 function createContextMemory(filePath) {
@@ -51,9 +82,19 @@ function createContextMemory(filePath) {
       flushTimer = undefined;
     }
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmp = `${filePath}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600 });
-    await fs.rename(tmp, filePath);
+    const tmp = `${filePath}.${randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(data, null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
+      await fs.rename(tmp, filePath);
+    } catch (error) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
+  async function flush() {
+    if (!flushTimer) return;
+    await save();
   }
 
   function scheduleSave() {
@@ -144,15 +185,32 @@ function createContextMemory(filePath) {
   async function formatForSystemPrompt() {
     await load();
     const entries = Object.entries(data.facts);
-    if (entries.length === 0) return "";
-    const lines = entries.slice(-15).map(([k, v]) => `- ${k}: ${v.value}`);
-    const block = `KULLANICI BAĞLAM HAFIZASI:\n${lines.join("\n")}`;
-    return block.slice(0, 900);
+    const recent = data.recent.slice(-5);
+    if (entries.length === 0 && recent.length === 0) return "";
+    const sections = [];
+    if (entries.length > 0) {
+      const factLines = entries.slice(-15).map(([k, v]) => `- ${k}: ${v.value}`);
+      const factBudget = recent.length > 0 ? 720 : MAX_PROMPT_MEMORY_CHARS;
+      sections.push(`KULLANICI BAĞLAM HAFIZASI:\n${factLines.join("\n")}`.slice(0, factBudget));
+    }
+    if (recent.length > 0) {
+      const recentLines = recent
+        .map((r) => {
+          const text = String(r.summary || r.tool || "").trim().slice(0, 80);
+          return text ? `- ${text}` : "";
+        })
+        .filter(Boolean);
+      if (recentLines.length > 0) {
+        sections.push(`SON İŞLEMLER:\n${recentLines.join("\n")}`.slice(0, 370));
+      }
+    }
+    return sections.join("\n\n").slice(0, MAX_PROMPT_MEMORY_CHARS);
   }
 
   return Object.freeze({
     load,
     save,
+    flush,
     remember,
     forget,
     listFacts,
@@ -165,4 +223,4 @@ function createContextMemory(filePath) {
   });
 }
 
-module.exports = { createContextMemory };
+module.exports = { DEFAULT_DUPLEX_LIVE_MODEL, DEFAULT_LIVE_MODEL, DEFAULT_PREFERENCES, DEFAULT_PRIVACY_BLOCKED_APPS, createContextMemory };

@@ -4,7 +4,14 @@ const { createRuntimeMetrics } = require("../src/core/live-metrics.cjs");
 const { createLiveToolQueue } = require("../src/core/live-tool-queue.cjs");
 const { createReconnectPolicy, isFatalCloseEvent } = require("../src/core/live-reconnect.cjs");
 const { createSessionStateMachine, canTransition, SESSION_STATES } = require("../src/core/live-session-state.cjs");
-const { buildComputerControlContextUpdate, sendComputerControlContextUpdate } = require("../src/core/live-context.cjs");
+const {
+  MAX_LIVE_CONTEXT_CHARS,
+  buildComputerControlContextUpdate,
+  buildLiveContextSnapshotPayload,
+  formatLiveContextSnapshot,
+  sendComputerControlContextUpdate,
+  sendLiveContextSnapshot
+} = require("../src/core/live-context.cjs");
 
 test("runtime metrics track TTFA, tool call latency, and reconnect counters", () => {
   let clock = 1000;
@@ -142,4 +149,36 @@ test("computer control context update sends function declarations or clears tool
   assert.equal(sendComputerControlContextUpdate({
     sendContextUpdate: () => { throw new Error("kapalı"); }
   }, true), false);
+});
+
+test("live context snapshot builds non-completing system update and sends safely", () => {
+  const text = formatLiveContextSnapshot({
+    activeWindow: { title: "Rapor.docx - Word", processName: "WINWORD" },
+    openWindows: [{ title: "Rapor.docx - Word" }, { title: "Chrome" }],
+    lastAction: { tool: "open_application", summary: "Uygulama aç: Word" },
+    memoryNote: "proje: pusula",
+    reason: "pencere değişti"
+  });
+  assert.match(text, /^\[SİSTEM BAĞLAMI — pencere değişti — YANIT VERME\]/);
+  assert.match(text, /Aktif pencere: Rapor\.docx - Word \(WINWORD\)/);
+  assert.match(text, /Açık pencereler: Rapor\.docx - Word, Chrome/);
+  assert.match(text, /Son eylem: Uygulama aç: Word/);
+  assert.match(text, /Hafıza: proje: pusula/);
+  assert.ok(text.length <= MAX_LIVE_CONTEXT_CHARS);
+
+  assert.equal(formatLiveContextSnapshot({}), "");
+  assert.equal(buildLiveContextSnapshotPayload({}), null);
+
+  const sent = [];
+  const conn = { sendClientContent: (payload) => sent.push(payload) };
+  assert.equal(sendLiveContextSnapshot(conn, { activeWindow: { title: "Not Defteri" } }), true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].turnComplete, false);
+  assert.equal(sent[0].turns[0].role, "user");
+  assert.match(sent[0].turns[0].parts[0].text, /Aktif pencere: Not Defteri/);
+
+  assert.equal(sendLiveContextSnapshot({}, { activeWindow: { title: "X" } }), false);
+  assert.equal(sendLiveContextSnapshot({
+    sendClientContent: () => { throw new Error("kapalı"); }
+  }, { activeWindow: { title: "X" } }), false);
 });

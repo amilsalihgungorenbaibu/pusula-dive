@@ -22,6 +22,7 @@ function createLiveScreenFeed({
   let active = false;
   let inFlight = false;
   let lastFingerprint;
+  let lastRunAt = 0;
 
   function clearScheduled() {
     if (timer !== undefined) clearTimer(timer);
@@ -40,6 +41,7 @@ function createLiveScreenFeed({
   async function run() {
     if (!active || inFlight) return;
     inFlight = true;
+    lastRunAt = Date.now();
     let changed = false;
     try {
       const frame = await captureFrame();
@@ -76,6 +78,12 @@ function createLiveScreenFeed({
       active = false;
       clearScheduled();
       lastFingerprint = undefined;
+    },
+    nudge(minGapMs = 300) {
+      if (!active || inFlight) return;
+      if (Date.now() - lastRunAt < minGapMs) return;
+      clearScheduled();
+      void run();
     },
     get active() {
       return active;

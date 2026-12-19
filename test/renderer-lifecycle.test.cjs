@@ -38,7 +38,7 @@ function loadRenderer({ setTimer = () => 0 } = {}) {
     }
   };
   const subscriptions = {};
-  const mursid = {
+  const pusula = {
     getStatus: async () => ({ hasApiKey: true, encryptionAvailable: true }),
     getPreferences: async () => ({ preferences: { plannerProvider: "none" }, factCount: 0, hasPlannerKey: false }),
     savePreferences: async (patch) => ({ preferences: patch }),
@@ -52,6 +52,7 @@ function loadRenderer({ setTimer = () => 0 } = {}) {
     onAudioInterrupt() {},
     onNotice() {},
     onActivityLog(callback) { subscriptions.activityLog = callback; },
+    onActionStatus(callback) { subscriptions.actionStatus = callback; },
     stopSession: async () => ({ stopped: true }),
     listScreens: async () => [{ id: "screen:1", name: "Display 1" }],
     lookAtScreen: async () => ({ sent: true }),
@@ -67,7 +68,7 @@ function loadRenderer({ setTimer = () => 0 } = {}) {
   };
   const context = vm.createContext({
     document,
-    window: { mursid },
+    window: { pusula },
     navigator: { mediaDevices: { enumerateDevices: async () => [], addEventListener() {} } },
     Option: function Option(text, value) { return { textContent: text, value }; },
     atob: globalThis.atob,
@@ -81,13 +82,13 @@ function loadRenderer({ setTimer = () => 0 } = {}) {
     setStopAudioCapture(fn) { stopAudioCapture = fn; },
     state
   };`, context, { filename: "renderer.cjs" });
-  return { context, document, mursid, subscriptions };
+  return { context, document, pusula, subscriptions };
 }
 
 test("manual screen capture stays idle until the user requests an extra look", async () => {
-  const { context, mursid } = loadRenderer();
+  const { context, pusula } = loadRenderer();
   let looks = 0;
-  mursid.lookAtScreen = async () => {
+  pusula.lookAtScreen = async () => {
     looks++;
     return { sent: true };
   };
@@ -98,9 +99,9 @@ test("manual screen capture stays idle until the user requests an extra look", a
 });
 
 test("an extra screen capture is sent only through the explicit screen-look control", async () => {
-  const { context, document, mursid } = loadRenderer();
+  const { context, document, pusula } = loadRenderer();
   const requestedSources = [];
-  mursid.lookAtScreen = async (sourceId) => {
+  pusula.lookAtScreen = async (sourceId) => {
     requestedSources.push(sourceId);
     return { sent: true };
   };
@@ -159,9 +160,9 @@ test("notch stays compact during assistant speech and reveals live status only o
 });
 
 test("offline commands run immediately without an active Gemini Live session", async () => {
-  const { context, document, mursid } = loadRenderer();
+  const { context, document, pusula } = loadRenderer();
   const calls = [];
-  mursid.runLocalCommand = async (cmd) => {
+  pusula.runLocalCommand = async (cmd) => {
     calls.push(cmd);
     return { ok: true, source: "local_fast", reply: "Ses seviyesi %50 olarak ayarlandı." };
   };
@@ -233,11 +234,11 @@ test("screen status reflects whether frames are actually being sent", async () =
 });
 
 test("ending a session sends the stop request before audio cleanup finishes", async () => {
-  const { context, mursid } = loadRenderer();
+  const { context, pusula } = loadRenderer();
   let release;
   let stopCalled = false;
   context.testHooks.setStopAudioCapture(() => new Promise((resolve) => { release = resolve; }));
-  mursid.stopSession = async () => { stopCalled = true; };
+  pusula.stopSession = async () => { stopCalled = true; };
   const stopping = context.testHooks.stopConversation();
   assert.equal(stopCalled, true);
   release();
@@ -245,10 +246,10 @@ test("ending a session sends the stop request before audio cleanup finishes", as
 });
 
 test("stopping the Live session still runs when local audio cleanup fails", async () => {
-  const { context, mursid } = loadRenderer();
+  const { context, pusula } = loadRenderer();
   const cleanupError = new Error("AudioContext close failed");
   let stopCalled = false;
-  mursid.stopSession = async () => {
+  pusula.stopSession = async () => {
     stopCalled = true;
     return { stopped: true };
   };
@@ -259,10 +260,10 @@ test("stopping the Live session still runs when local audio cleanup fails", asyn
 });
 
 test("stopping reports both local cleanup and Live session errors", async () => {
-  const { context, mursid } = loadRenderer();
+  const { context, pusula } = loadRenderer();
   const cleanupError = new Error("AudioContext close failed");
   const sessionError = new Error("Live close failed");
-  mursid.stopSession = async () => { throw sessionError; };
+  pusula.stopSession = async () => { throw sessionError; };
   context.testHooks.setStopAudioCapture(async () => { throw cleanupError; });
 
   await assert.rejects(context.testHooks.stopConversation(), (error) => {
@@ -281,4 +282,31 @@ test("latency HUD renders TTFA, step, and frame timings from main-process metric
   assert.equal(document.getElementById("latency-hud").textContent, "İlk ses: 240 ms · Adım: 86 ms · Kare: 1.4 sn");
   subscriptions.metrics({ ttfaMs: 0, lastToolCallMs: 0, lastCaptureMs: 0 });
   assert.equal(document.getElementById("latency-hud").textContent, "İlk ses: — · Adım: — · Kare: —");
+});
+
+test("assistant transcript replace overwrites partial stream instead of appending mid-sentence", async () => {
+  const { context, subscriptions } = loadRenderer();
+  await new Promise(setImmediate);
+  subscriptions.assistantTranscript({ text: "Sayfa ilerletilemiyor, muhtemelen modal", finished: false });
+  subscriptions.assistantTranscript({
+    text: "Bu adımı doğrulayamadım; tekrar deneyeyim.",
+    finished: true,
+    replace: true
+  });
+  assert.equal(context.testHooks.state.lastAssistantText, "Bu adımı doğrulayamadım; tekrar deneyeyim.");
+  assert.equal(context.testHooks.state.transcriptStream, undefined);
+});
+
+test("action status updates live compass emblem and hover activity without showing a separate card, and chunk finished does not split turn", async () => {
+  const { document, subscriptions } = loadRenderer();
+  await new Promise(setImmediate);
+  subscriptions.actionStatus({ phase: "working", label: "Çalışıyor", text: "API keys sekmesini kapatıyorum." });
+  assert.equal(document.getElementById("peek-activity-text").textContent, "API keys sekmesini kapatıyorum.");
+  assert.equal(document.getElementById("notch-mark").dataset.state, "working");
+  assert.equal(document.getElementById("notch-indicator").dataset.state, "working");
+
+  subscriptions.assistantTranscript({ text: "Han Duvarları", finished: true });
+  subscriptions.assistantTranscript({ text: "şiirinin tamamını ekliyorum.", finished: false });
+  assert.equal(document.getElementById("transcript-list").children.length, 1);
+  assert.equal(document.getElementById("assistant-response-text").textContent, "Han Duvarları şiirinin tamamını ekliyorum.");
 });

@@ -19,6 +19,14 @@ module.exports = [
     }
   },
   {
+    files: ["extensions/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "script",
+      globals: { ...globals.browser, ...globals.webextensions, chrome: "readonly" }
+    }
+  },
+  {
     files: ["src/audio-worklet.js", "src/audio-playback-worklet.js"],
     languageOptions: {
       ecmaVersion: 2023,
@@ -27,9 +35,11 @@ module.exports = [
     }
   },
   {
-    files: ["src/main.cjs"],
-    rules: {
-      "no-unassigned-vars": "off"
+    files: ["docs/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: "script",
+      globals: { ...globals.browser }
     }
   },
   {

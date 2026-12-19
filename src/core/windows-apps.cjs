@@ -2,6 +2,7 @@ const { execFile, spawn } = require("node:child_process");
 const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
+const { foldTr } = require("./tr-text.cjs");
 
 const execFileAsync = promisify(execFile);
 const LIST_APPS = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress";
@@ -36,7 +37,9 @@ const APP_ALIASES = Object.freeze({
   teams: ["microsoft teams", "teams"],
   onenote: ["onenote", "microsoft onenote"],
   spotify: ["spotify"],
-  whatsapp: ["whatsapp"],
+  whatsapp: ["whatsapp", "whatsapp desktop", "whatsapp beta"],
+  "whatsapp desktop": ["whatsapp", "whatsapp desktop"],
+  "whatsapp masaustu": ["whatsapp", "whatsapp desktop"],
   telegram: ["telegram desktop", "telegram"],
   discord: ["discord"],
   slack: ["slack"],
@@ -48,6 +51,35 @@ const APP_ALIASES = Object.freeze({
   "ses kaydedici": ["ses kaydedici", "sound recorder"]
 });
 
+let knownFolders = {};
+
+function normalizeKnownFolders(folders) {
+  if (!folders || typeof folders !== "object") return {};
+  const out = {};
+  for (const [k, v] of Object.entries(folders)) {
+    if (typeof v !== "string" || !v.trim()) continue;
+    const key = k.toLowerCase();
+    if (["desktop", "documents", "downloads", "pictures", "videos", "music"].includes(key)) {
+      out[key] = v.trim();
+    }
+  }
+  return out;
+}
+
+function setKnownFolders(folders = {}) {
+  knownFolders = normalizeKnownFolders(folders);
+}
+
+function getKnownFolders() {
+  return { ...knownFolders };
+}
+
+function resolveDirectArgs(entry, overrideFolders) {
+  if (!entry.folderKey) return entry.args;
+  const custom = overrideFolders ? normalizeKnownFolders(overrideFolders)[entry.folderKey] : undefined;
+  return [custom || knownFolders[entry.folderKey] || path.join(os.homedir(), entry.fallbackSubdir)];
+}
+
 const DIRECT_LAUNCH_MAP = Object.freeze({
   ayarlar: { command: "explorer.exe", args: ["ms-settings:"], displayName: "Ayarlar" },
   settings: { command: "explorer.exe", args: ["ms-settings:"], displayName: "Ayarlar" },
@@ -58,15 +90,15 @@ const DIRECT_LAUNCH_MAP = Object.freeze({
   "dosya gezgini": { command: "explorer.exe", args: [], displayName: "Dosya Gezgini" },
   "file explorer": { command: "explorer.exe", args: [], displayName: "Dosya Gezgini" },
   explorer: { command: "explorer.exe", args: [], displayName: "Dosya Gezgini" },
-  masaüstü: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], displayName: "Masaüstü" },
-  masaustu: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], displayName: "Masaüstü" },
-  desktop: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], displayName: "Masaüstü" },
-  indirilenler: { command: "explorer.exe", args: [path.join(os.homedir(), "Downloads")], displayName: "İndirilenler" },
-  downloads: { command: "explorer.exe", args: [path.join(os.homedir(), "Downloads")], displayName: "İndirilenler" },
-  belgeler: { command: "explorer.exe", args: [path.join(os.homedir(), "Documents")], displayName: "Belgeler" },
-  documents: { command: "explorer.exe", args: [path.join(os.homedir(), "Documents")], displayName: "Belgeler" },
-  resimler: { command: "explorer.exe", args: [path.join(os.homedir(), "Pictures")], displayName: "Resimler" },
-  pictures: { command: "explorer.exe", args: [path.join(os.homedir(), "Pictures")], displayName: "Resimler" },
+  masaüstü: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], folderKey: "desktop", fallbackSubdir: "Desktop", displayName: "Masaüstü" },
+  masaustu: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], folderKey: "desktop", fallbackSubdir: "Desktop", displayName: "Masaüstü" },
+  desktop: { command: "explorer.exe", args: [path.join(os.homedir(), "Desktop")], folderKey: "desktop", fallbackSubdir: "Desktop", displayName: "Masaüstü" },
+  indirilenler: { command: "explorer.exe", args: [path.join(os.homedir(), "Downloads")], folderKey: "downloads", fallbackSubdir: "Downloads", displayName: "İndirilenler" },
+  downloads: { command: "explorer.exe", args: [path.join(os.homedir(), "Downloads")], folderKey: "downloads", fallbackSubdir: "Downloads", displayName: "İndirilenler" },
+  belgeler: { command: "explorer.exe", args: [path.join(os.homedir(), "Documents")], folderKey: "documents", fallbackSubdir: "Documents", displayName: "Belgeler" },
+  documents: { command: "explorer.exe", args: [path.join(os.homedir(), "Documents")], folderKey: "documents", fallbackSubdir: "Documents", displayName: "Belgeler" },
+  resimler: { command: "explorer.exe", args: [path.join(os.homedir(), "Pictures")], folderKey: "pictures", fallbackSubdir: "Pictures", displayName: "Resimler" },
+  pictures: { command: "explorer.exe", args: [path.join(os.homedir(), "Pictures")], folderKey: "pictures", fallbackSubdir: "Pictures", displayName: "Resimler" },
   "geri dönüşüm kutusu": { command: "explorer.exe", args: ["shell:RecycleBinFolder"], displayName: "Geri Dönüşüm Kutusu" },
   "geri dönüşüm": { command: "explorer.exe", args: ["shell:RecycleBinFolder"], displayName: "Geri Dönüşüm Kutusu" },
   tarayıcı: { command: "explorer.exe", args: ["https://www.google.com"], displayName: "Tarayıcı" },
@@ -154,13 +186,7 @@ function normalizeAppName(value) {
 }
 
 function foldAppName(value) {
-  return normalizeAppName(value)
-    .replace(/ı/g, "i")
-    .replace(/ö/g, "o")
-    .replace(/ü/g, "u")
-    .replace(/ş/g, "s")
-    .replace(/ç/g, "c")
-    .replace(/ğ/g, "g");
+  return foldTr(normalizeAppName(value));
 }
 
 const FOLDED_DIRECT_LAUNCH_MAP = Object.freeze(
@@ -231,7 +257,7 @@ function warmStartAppsCache() {
   void fetchStartApps().catch(() => {});
 }
 
-async function openWindowsApp(name, { canProceed, listApps, launch, launchDirect } = {}) {
+async function openWindowsApp(name, { canProceed, listApps, launch, launchDirect, knownFolders: overrideFolders } = {}) {
   if (typeof canProceed !== "function") throw new Error("Oturum durumu doğrulanamadı.");
   if (typeof name !== "string" || !name.trim()) throw new Error("Uygulama adı geçersiz.");
 
@@ -245,7 +271,7 @@ async function openWindowsApp(name, { canProceed, listApps, launch, launchDirect
       child.once("error", reject);
       child.once("spawn", () => { child.unref(); resolve(); });
     }));
-    await runner(direct.command, direct.args);
+    await runner(direct.command, resolveDirectArgs(direct, overrideFolders));
     return { name: direct.displayName, requested: true, method: "direct" };
   }
 
@@ -262,7 +288,7 @@ async function openWindowsApp(name, { canProceed, listApps, launch, launchDirect
         child.once("error", reject);
         child.once("spawn", () => { child.unref(); resolve(); });
       }));
-      await runner(fallback.command, fallback.args);
+      await runner(fallback.command, resolveDirectArgs(fallback, overrideFolders));
       return { name: fallback.displayName, requested: true, method: "direct" };
     }
     throw error;
@@ -278,12 +304,39 @@ async function openWindowsApp(name, { canProceed, listApps, launch, launchDirect
   return { name: app.Name, requested: true };
 }
 
+async function listInstalledApps({ listApps } = {}) {
+  const getApps = listApps || fetchStartApps;
+  let apps;
+  try {
+    apps = await getApps();
+  } catch {
+    apps = [];
+  }
+  const seen = new Set();
+  const out = [];
+  for (const app of Array.isArray(apps) ? apps : []) {
+    const name = typeof app?.Name === "string" ? app.Name.trim() : "";
+    const appId = typeof app?.AppID === "string" ? app.AppID.trim() : "";
+    if (!name || /[\u0000-\u001f]/u.test(name)) continue;
+    const key = foldAppName(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, appId });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name, "tr-TR"));
+  return out;
+}
+
 module.exports = {
   APP_ALIASES,
   DIRECT_LAUNCH_MAP,
   clearStartAppsCache,
+  fetchStartApps,
   findStartApp,
+  getKnownFolders,
+  listInstalledApps,
   normalizeAppName,
   openWindowsApp,
+  setKnownFolders,
   warmStartAppsCache
 };

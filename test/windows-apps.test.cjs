@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findStartApp, openWindowsApp } = require("../src/core/windows-apps.cjs");
+const { findStartApp, openWindowsApp, setKnownFolders } = require("../src/core/windows-apps.cjs");
 
 const apps = [
   { Name: "WhatsApp", AppID: "Example.WhatsApp!App" },
@@ -47,4 +47,18 @@ test("direct launch handles Recycle Bin, shell folders, and Turkish system tools
     ["explorer.exe", ["shell:RecycleBinFolder"]],
     ["explorer.exe", ["shell:RecycleBinFolder"]]
   ]);
+
+  const folderCalls = [];
+  const customDesktop = "C:\\Users\\Test\\OneDrive\\Desktop";
+  try {
+    setKnownFolders({ desktop: customDesktop });
+    const r3 = await openWindowsApp("Masaüstü", {
+      canProceed: () => true,
+      launchDirect: async (cmd, args) => folderCalls.push([cmd, args])
+    });
+    assert.equal(r3.method, "direct");
+    assert.deepEqual(folderCalls, [["explorer.exe", [customDesktop]]]);
+  } finally {
+    setKnownFolders({});
+  }
 });

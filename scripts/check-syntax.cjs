@@ -2,7 +2,11 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const root = path.join(__dirname, "..", "src");
+const projectRoot = path.join(__dirname, "..");
+const roots = [
+  path.join(projectRoot, "src"),
+  path.join(projectRoot, "extensions")
+].filter((dir) => fs.existsSync(dir));
 const files = [];
 
 function collect(dir) {
@@ -13,7 +17,7 @@ function collect(dir) {
   }
 }
 
-collect(root);
+for (const dir of roots) collect(dir);
 files.sort();
 
 let failed = 0;
@@ -21,7 +25,7 @@ for (const file of files) {
   const result = spawnSync(process.execPath, ["--check", file], { stdio: "inherit" });
   if (result.status !== 0) {
     failed++;
-    console.error(`Syntax check failed: ${path.relative(root, file)}`);
+    console.error(`Syntax check failed: ${path.relative(projectRoot, file)}`);
   }
 }
 

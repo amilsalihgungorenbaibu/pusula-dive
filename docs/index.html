@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pusula Dive — Windows İçin Sesli Masaüstü Yardımcısı</title>
+    <meta
+      name="description"
+      content="Google Gemini Live ve yüksek hızlı yerel C motoruyla imleç ele geçirmeden çalışan Türkçe Windows sesli masaüstü yardımcısı. Ücretsiz indir."
+    >
+    <link rel="icon" type="image/png" href="assets/pusula-icon.png">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top">
+          <img src="assets/pusula-logo.svg" alt="Pusula Dive logosu">
+          <span>Pusula Dive</span>
+        </a>
+        <nav class="nav-links" aria-label="Ana menü">
+          <a href="#ozellikler">Özellikler</a>
+          <a href="#kurulum">Kurulum</a>
+          <a href="#sss">SSS</a>
+          <a data-repo-link="repo" href="#kurulum" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a id="nav-download-btn" data-repo-link="latest" class="nav-cta" href="#kurulum">Windows İçin İndir</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span>Windows 10 / 11 (64-bit) · Açık Kaynak</span>
+            </div>
+            <h1>Bilgisayarına konuş, imlecine dokunmadan işini bitirsin.</h1>
+            <p class="hero-lead">
+              Pusula Dive; <strong>Google Gemini Live</strong> canlı sesli iletişimini ve
+              <strong>yerel C motorunu</strong> bir araya getiren, tamamen Türkçe Windows masaüstü yardımcısıdır.
+              Pencereleri, sekmeleri, dosyaları ve sistem ayarlarını milisaniyeler içinde yönetir.
+            </p>
+            <div class="hero-actions">
+              <a id="hero-download-btn" data-repo-link="latest" class="btn btn-primary" href="#kurulum">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span id="hero-download-text">Windows İçin İndir (v0.2.0)</span>
+              </a>
+              <a class="btn btn-secondary" data-repo-link="repo" href="#kurulum" target="_blank" rel="noopener noreferrer">
+                GitHub'da İncele
+              </a>
+            </div>
+            <div class="release-meta">
+              <span>Sürüm: <strong id="release-version">v0.2.0</strong></span>
+              <span>·</span>
+              <span>Boyut: <strong id="release-size">~119 MB</strong></span>
+              <span>·</span>
+              <span>Yayın: <strong id="release-date">GitHub Releases</strong></span>
+              <span>·</span>
+              <span>MIT Lisansı</span>
+            </div>
+          </div>
+
+          <div class="showcase-card" aria-label="Pusula Dive çentik önizlemesi">
+            <div class="notch-preview">
+              <div class="notch-left">
+                <img src="assets/pusula-logo.svg" alt="">
+                <div>
+                  <div class="notch-title">Pusula Dive Çentik</div>
+                  <div class="notch-sub">Dinliyor · Ekran izleme aktif</div>
+                </div>
+              </div>
+              <span class="live-pill">CANLI</span>
+            </div>
+
+            <div class="demo-transcript">
+              <div class="bubble bubble-user">
+                <span class="bubble-label">Sen</span>
+                "Chrome'daki YouTube sekmelerini kapat, sesi yüzde 40 yap ve Masaüstü'ndeki sunumu aç."
+              </div>
+              <div class="bubble bubble-ai">
+                <span class="bubble-label">Pusula Dive</span>
+                3 YouTube sekmesi kapatıldı, sistem sesi %40'a ayarlandı ve sunum dosyası açıldı. İmlece hiç dokunulmadı.
+              </div>
+            </div>
+
+            <div class="metrics-strip">
+              <div class="metric-box">
+                <span class="metric-val">1 µs</span>
+                <span class="metric-key">Pencere algılama</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-val">İmleçsiz</span>
+                <span class="metric-key">UI Automation</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-val">Çift Esc</span>
+                <span class="metric-key">Anında durdurma</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="ozellikler" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>Neden Pusula Dive?</h2>
+            <p>
+              Hem hız hem gizlilik odaklı tasarlandı. Gereksiz ağırlık olmadan günlük Windows iş akışına sessizce yerleşir.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" y1="19" x2="12" y2="23"/>
+                </svg>
+              </div>
+              <h3>Google Gemini Live Sesli Motor</h3>
+              <p>
+                16 kHz ses girişi, 24 kHz doğal ses çıkışı ve değişim-duyarlı canlı ekran akışı ile bilgisayarla konuşur gibi çalışırsın.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+              </div>
+              <h3>İmleçsiz Yerel C Motoru</h3>
+              <p>
+                Zig ile derlenen yerel C motoru, DXGI ekran yakalama ve önbellekli UI Automation kullanarak farenle çakışmadan işlem yapar.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </div>
+              <h3>Gizlilik Kalkanı ve Onay Kapısı</h3>
+              <p>
+                API anahtarları Windows DPAPI ile şifrelenir. Parola alanları korunur, yıkıcı işlemler onay ister, Çift Esc her şeyi anında keser.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="2" y1="12" x2="22" y2="12"/>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                </svg>
+              </div>
+              <h3>Çoklu Model (BYOM) Esnekliği</h3>
+              <p>
+                İstersen Gemini'ye ek olarak OpenAI, Claude, DeepSeek, OpenRouter ya da yerel Ollama / LM Studio modellerini bağlayabilirsin.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                </svg>
+              </div>
+              <h3>Zarif Çentik ve Hızlı Komutlar</h3>
+              <p>
+                Ekranın üst kenarında ince bir çentik olarak bekler. Ses, medya, pencere, dosya ve uygulama komutları milisaniyeler içinde yerel çalışır.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6"/>
+                  <polyline points="8 6 2 12 8 18"/>
+                </svg>
+              </div>
+              <h3>Tarayıcı Köprüsü, Rutinler ve MCP</h3>
+              <p>
+                Tarayıcı eklentisiyle sekmeleri ve oynatıcıyı yönetir; kendi Markdown rutinlerini çalıştırır ve MCP sunucu/istemci desteği sunar.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="kurulum" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>3 Adımda Kolay Kurulum</h2>
+            <p>
+              GitHub Releases üzerinden doğrudan indir, standart Windows kurulum sihirbazıyla saniyeler içinde kur.
+            </p>
+          </div>
+
+          <div class="download-panel">
+            <div>
+              <ol class="steps-list">
+                <li>
+                  <span class="step-num">1</span>
+                  <div>
+                    <strong>Windows kurulum dosyasını indir</strong>
+                    <p>
+                      Yukarıdaki <em>Windows İçin İndir</em> düğmesine basarak güncel <code>PusulaDive-*-setup.exe</code> dosyasını indir.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">2</span>
+                  <div>
+                    <strong>Kurulumu çalıştır</strong>
+                    <p>
+                      İndirdiğin <code>.exe</code> dosyasına çift tıkla, kurulum klasörünü seç ve kurulumu tamamla. Masaüstü kısayolu otomatik oluşur.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-num">3</span>
+                  <div>
+                    <strong>API anahtarını ekle ve konuş</strong>
+                    <p>
+                      Ayarlar ekranından Google Gemini API anahtarını gir (yalnızca senin bilgisayarında DPAPI ile şifrelenir) ve Pusula Dive'ı kullanmaya başla.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+
+              <div class="smartscreen-note">
+                <strong>Windows SmartScreen uyarısı görürsen:</strong> Pusula Dive bağımsız ve açık kaynaklı bir proje olduğu için ilk açılışta
+                <em>"Windows kişisel bilgisayarınızı korudu"</em> uyarısı çıkabilir.
+                <strong>Ek bilgi → Yine de çalıştır</strong> adımıyla kurulumu güvenle başlatabilir, sağdaki SHA-256 özetiyle dosyanın doğruluğunu kontrol edebilirsin.
+              </div>
+            </div>
+
+            <div class="verify-box">
+              <h3>Güncel Sürüm ve SHA-256 Doğrulama</h3>
+              <div class="verify-grid">
+                <div class="verify-item">
+                  <span class="verify-label">Sürüm</span>
+                  <span class="verify-value" id="verify-version">v0.2.0</span>
+                </div>
+                <div class="verify-item">
+                  <span class="verify-label">Dosya Boyutu</span>
+                  <span class="verify-value" id="verify-size">~119 MB</span>
+                </div>
+                <div class="verify-item">
+                  <span class="verify-label">Yayın Tarihi</span>
+                  <span class="verify-value" id="verify-date">GitHub Releases</span>
+                </div>
+                <div class="verify-item">
+                  <span class="verify-label">Kurulum Dosyası</span>
+                  <span class="verify-value" id="verify-file">PusulaDive-0.2.0-setup.exe</span>
+                </div>
+              </div>
+
+              <div class="hash-wrap" id="sha256-value">
+                Güncel sürüm bilgileri GitHub Releases üzerinden yükleniyor…
+              </div>
+
+              <div class="verify-actions">
+                <button type="button" id="copy-sha-btn" class="btn btn-secondary btn-small" disabled>
+                  SHA-256 Kopyala
+                </button>
+                <button type="button" id="copy-cmd-btn" class="btn btn-secondary btn-small">
+                  PowerShell Komutunu Kopyala
+                </button>
+                <a id="release-page-link" data-repo-link="latest" class="btn btn-secondary btn-small" href="#kurulum" target="_blank" rel="noopener noreferrer">
+                  Tüm Sürümler
+                </a>
+              </div>
+
+              <div id="release-notes" class="release-notes" hidden></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sss" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>Sıkça Sorulan Sorular</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>Pusula Dive ücretsiz mi?</summary>
+              <p>
+                Evet, Pusula Dive tamamen ücretsiz ve MIT lisansıyla açık kaynaklıdır. Sesli asistan için kendi Google Gemini API anahtarını
+                (veya isteğe bağlı olarak yerel Ollama / LM Studio modellerini) kullanırsın.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Yeni sürümler nasıl güncellenir?</summary>
+              <p>
+                Uygulama içinden <strong>Ayarlar → Gizlilik → Güncellemeleri denetle</strong> (veya sistem tepsisi menüsü) ile yeni sürümü tek tıkla
+                indirip SHA-256 doğrulamasından geçirerek kurabilirsin.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Verilerim ve API anahtarlarım güvende mi?</summary>
+              <p>
+                Tüm API anahtarları yalnızca kendi bilgisayarında Windows DPAPI şifrelemesiyle saklanır. Üçüncü taraf bir Pusula sunucusu yoktur;
+                bağlantılar doğrudan seçtiğin yapay zeka sağlayıcısına yapılır.
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Hangi Windows sürümlerinde çalışır?</summary>
+              <p>
+                Windows 10 ve Windows 11 (64-bit) sistemlerde doğrudan çalışır. Ek olarak Node.js veya Zig kurmana gerek yoktur; yerel C motoru
+                kurulum paketinin içinde hazır gelir.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>© 2026 Pusula Dive · Amil Salih Güngören · MIT Lisansı</div>
+        <div class="footer-links">
+          <a data-repo-link="repo" href="#top" target="_blank" rel="noopener noreferrer">GitHub Deposu</a>
+          <a data-repo-link="releases" href="#kurulum" target="_blank" rel="noopener noreferrer">Sürümler</a>
+          <a data-repo-link="issues" href="#sss" target="_blank" rel="noopener noreferrer">Sorun Bildir</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
