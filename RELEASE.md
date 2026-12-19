@@ -43,5 +43,6 @@ git push --follow-tags
 
 `docs/` klasöründeki tanıtım ve indirme sitesi `.github/workflows/pages.yml` ile otomatik yayınlanır:
 
-1. GitHub deposunda **Settings → Pages → Build and deployment → Source** seçeneğini **GitHub Actions** yap.
-2. `main` dalına gönderilen her değişiklikte site otomatik yayınlanır ve GitHub Releases API üzerinden en son sürümün `.exe` bağlantısını, dosya boyutunu ve SHA-256 özetini canlı gösterir.
+1. İlk dağıtımdan önce GitHub deposunda **Settings → Pages → Build and deployment → Source** seçeneğini **GitHub Actions** yap.
+2. `main` dalında `docs/` veya `.github/workflows/pages.yml` değiştiğinde site otomatik yayınlanır ve GitHub Releases API üzerinden en son sürümün `.exe` bağlantısını, dosya boyutunu ve SHA-256 özetini canlı gösterir.
+3. İlk dağıtım Pages yapılandırılmadan çalışıp `Get Pages site failed` hatası verirse yukarıdaki ayarı yaptıktan sonra **Actions → Deploy Website to GitHub Pages → Run workflow** ile `main` dalını yeniden yayınla.
